@@ -1,0 +1,6 @@
+# Dependencies and build output
+node_modules/
+dist/
+
+# Design notes and plans of the superpowers workflow stay local
+docs/superpowers/
