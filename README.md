@@ -1,7 +1,8 @@
 # usage-lens
 
 A `/usage-lens` page for OpenCode: which agent, conversation and source
-spends the tokens, and what to do about it.
+spends the tokens, and what to do about it. Not built by the OpenCode
+team.
 
 ![usage](docs/usage.gif)
 
