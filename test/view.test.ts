@@ -1,0 +1,122 @@
+import { describe, expect, it } from "vitest"
+import { HELP, barText, colorIndex, cutEnd, errorText, layoutFor, nextPeriod, shadeOf, visibleProject, visibleTitle, widgetText } from "../src/tui/view"
+import type { Summary } from "../src/shared/contract"
+describe("view", () => {
+  it("walks the periods in a circle", () => {
+    expect(nextPeriod("24h", 1)).toBe("7d"); expect(nextPeriod("30d", 1)).toBe("24h"); expect(nextPeriod("24h", -1)).toBe("30d")
+  })
+  it("hides names behind stable codes", () => {
+    expect(visibleTitle("Root one", "ses_r1", false)).toBe("Root one")
+    expect(visibleTitle("Root one", "ses_r1", true)).toMatch(/^conv #[0-9a-f]{6}$/)
+    expect(visibleProject("sample-app", "p1", false)).toBe("sample-app")
+    expect(visibleProject("sample-app", "p1", true)).toMatch(/^project #[0-9a-f]{6}$/)
+  })
+  it("explains every error", () => {
+    expect(errorText("db_not_found")).toBe("The OpenCode database was not found. Set OPENCODE_DB if it lives elsewhere.")
+    expect(errorText("db_schema_changed")).toBe("OpenCode changed its database and usage-lens has not caught up.")
+    expect(errorText("too_slow")).toBe("The report took too long. Try a shorter period.")
+    expect(errorText("rpc_unavailable")).toBe("This terminal cannot reach the server plugin.")
+    expect(errorText("standing_unavailable")).toBe("The standing cost arrives in week 2.")
+    expect(errorText("whatever")).toBe("Something went wrong.")
+    expect(errorText("constructor")).toBe("Something went wrong.")   // an inherited member is not a code
+  })
+  it("sums up the widget", () => {
+    const s: Summary = { period: "24h", from: 0, to: 1, generatedAt: 1, totals: { tokens: { input: 18_020, output: 100, reasoning: 0, cacheRead: 1_010, cacheWrite: 0 }, steps: 1, conversations: 1, subagents: 0, last5h: { tokens: 110, perHour: 22 } } }
+    expect(widgetText(s)).toBe("24 h 19k · 5 h 110")
+  })
+  it("names the keys, the six of scroll included, on one line of 80 columns", () => {
+    expect(HELP).toBe("← → period · ↑ ↓ pgup pgdn home end scroll · h names · r refresh · Esc back")
+    expect(HELP.length).toBeLessThanOrEqual(76)
+  })
+
+  // Round 5, the design pass: the bar and the color of a row.
+  it("fills a bar by eighths of a cell, and leaves the rest to the track", () => {
+    expect(barText(0, 8)).toBe("")                                 // an empty part
+    expect(barText(1, 8)).toBe("████████")                         // a full one
+    expect(barText(0.5, 8)).toBe("████")                           // a half
+    expect(barText(0.2, 8)).toBe("█▋")                             // 12.8 eighths, rounded up to 13: one cell and five eighths
+    expect(barText(0.692, 8)).toBe("█████▌")                       // 44.3 eighths: five cells and a half
+    expect(barText(0.0007, 8)).toBe("")                            // under half an eighth: nothing, as the figure says
+    expect(barText(0.0079, 8)).toBe("▏")                           // half an eighth rounds up to one
+    expect(barText(0.692, 3)).toBe("██▏")                          // 16.6 eighths on three cells
+    expect(barText(0.692, 0)).toBe("")
+    expect(barText(-1, 8)).toBe("")
+    expect(barText(1.5, 8)).toBe("████████")
+    expect(barText(NaN, 8)).toBe("")
+    expect(barText(Infinity, 8)).toBe("████████")               // a part past one, infinity included: a full bar
+    for (const width of [2, 3, 4, 6, 8]) for (let i = 0; i <= 20; i++) expect(barText(i / 20, width).length).toBeLessThanOrEqual(width)
+  })
+  it("places a name in a palette from the name alone", () => {
+    const names = ["build", "explore", "plan", "general", "opencode", "review", "read", "shell", "edit", "prompt", "grep", "skill", "notice", "subagent result", "glm-5.4", "claude-sonnet-4-5#thinking", "claude-haiku-4-5", "", "É", "a b"]
+    for (const size of [1, 2, 3, 4, 5, 6, 7, 8, 9]) for (const name of names) {
+      const i = colorIndex(name, size)
+      expect(Number.isInteger(i)).toBe(true)
+      expect(i).toBeGreaterThanOrEqual(0)
+      expect(i).toBeLessThan(size)                                 // a palette with fewer colors than names: still inside
+    }
+    expect(colorIndex("build", 0)).toBe(0)                         // a theme with no color: never NaN
+    for (const name of names) expect(colorIndex(name, 5)).toBe(colorIndex(name, 5))   // the same for the same name
+    // A few names known to differ in the five colors of the theme of OpenCode, and in six.
+    expect(new Set(["build", "explore", "general", "opencode"].map((n) => colorIndex(n, 5))).size).toBe(4)
+    expect(new Set(["build", "explore", "plan", "general"].map((n) => colorIndex(n, 6))).size).toBe(4)
+  })
+
+  // Colors as the theme of OpenCode declares them (0..1 per channel, as RGBA): the steps of a hue, in the dark and in the light.
+  const rgb = (hex: string) => { const n = parseInt(hex.slice(1), 16); return { r: ((n >> 16) & 255) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255 } }
+  const DARK = { back: rgb("#080808"), blue: { 100: "#f1f4ff", 200: "#93a2b7", 300: "#6d7a8d", 400: "#7699fe", 500: "#426097", 600: "#23344b", 700: "#162333", 800: "#0d1621", 900: "#050a12" } }
+  const LIGHT = { back: rgb("#ffffff"), blue: { 100: "#1b1f2e", 200: "#6e7380", 300: "#9ba1b2", 400: "#6c8ffe", 500: "#b9c9f5", 600: "#d3ddf8", 700: "#eaf0ff", 800: "#f4f7ff", 900: "#fbfcff" }, green: { 100: "#1b2e1b", 200: "#6d7e6d", 300: "#99b099", 400: "#62ec62", 500: "#b8eab8", 600: "#dafbda", 700: "#eafdea", 800: "#f6fff6", 900: "#fbfffb" } }
+  const scale = (s: Record<string, string>) => Object.fromEntries(Object.entries(s).map(([k, v]) => [Number(k), rgb(v)])) as Record<number, ReturnType<typeof rgb>>
+  const lum = (c: { r: number; g: number; b: number }) => { const f = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b) }
+  const contrast = (a: ReturnType<typeof rgb>, b: ReturnType<typeof rgb>) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) }
+
+  it("keeps the vivid shade of a hue when it reads on the background, and takes the nearest one that does when it does not", () => {
+    expect(shadeOf(scale(DARK.blue), DARK.back, DARK.back)).toEqual(scale(DARK.blue)[400])      // 7.4:1 on the dark background
+    expect(shadeOf(scale(LIGHT.blue), LIGHT.back, LIGHT.back)).toEqual(scale(LIGHT.blue)[400]) // 3.0:1 on white: kept
+    expect(shadeOf(scale(LIGHT.green), LIGHT.back, LIGHT.back)).toEqual(scale(LIGHT.green)[200]) // 400 is 1.5:1 on white: 300 and 500 are no better, 200 reads at 4.3:1
+    const gruvboxRed = scale({ 100: "#f87e6b", 200: "#fb4934", 300: "#dc3927", 400: "#bd2919", 500: "#a0190b" })
+    expect(shadeOf(gruvboxRed, rgb("#282828"), DARK.back)).toEqual(gruvboxRed[300])            // 400 is 2.5:1 there; the next shade keeps 3.3:1
+  })
+  it("falls back when no shade of the hue reads on the background, or the hue has none", () => {
+    const pale = scale({ 100: "#fdeaea", 400: "#fbdada", 900: "#fffbfb" })
+    const fallback = rgb("#101010")
+    expect(shadeOf(pale, LIGHT.back, fallback)).toBe(fallback)
+    expect(shadeOf({}, LIGHT.back, fallback)).toBe(fallback)
+  })
+  // Round 6, the review of the page half: the cut of a name, the layout by the width of the terminal.
+  it("cuts a text at its end with one ellipsis when it does not fit the room, and leaves it whole when it does", () => {
+    const name = "claude-sonnet-4-5#thinking"
+    expect(cutEnd(name, 26)).toBe(name)
+    expect(cutEnd(name, 40)).toBe(name)
+    expect(cutEnd(name, 10)).toBe("claude-so…")
+    expect(cutEnd(name, 16)).toBe("claude-sonnet-4…")
+    expect(cutEnd(name, 1)).toBe("…")
+    expect(cutEnd(name, 0)).toBe("")
+    expect(cutEnd("glm-5.4", 10)).toBe("glm-5.4")
+    expect(cutEnd("😀😀😀😀", 3)).toBe("😀😀…")                  // by characters, not by the units of UTF-16
+  })
+  it("lays the page out by the width: the columns, and the cells of a bar", () => {
+    const widths = [[45, 1, 0], [52, 1, 4], [59, 1, 4], [60, 1, 8], [99, 1, 8], [100, 2, 4], [114, 2, 4], [115, 2, 6], [119, 2, 6], [120, 2, 8], [140, 2, 8]] as const
+    for (const [width, columns, cells] of widths) { expect(layoutFor(width).columns, String(width)).toBe(columns); expect(layoutFor(width).cells, String(width)).toBe(cells) }
+    // The same layout is the same object: the tables are drawn again when it changes, and then only.
+    expect(layoutFor(100)).toBe(layoutFor(114))
+    expect(layoutFor(114)).not.toBe(layoutFor(115))
+    expect(layoutFor(115)).toBe(layoutFor(119))
+    expect(layoutFor(119)).not.toBe(layoutFor(120))
+    expect(layoutFor(120)).toBe(layoutFor(400))
+    expect(layoutFor(0)).toBe(layoutFor(51))
+  })
+  it("gives a shade that keeps 3:1 whenever the hue has one", () => {
+    // Every hue of the theme of OpenCode, in both modes, as the plugin sees it.
+    const themes = [
+      { back: DARK.back, hues: [["#f1f4ff", "#93a2b7", "#6d7a8d", "#7699fe", "#426097", "#23344b", "#162333", "#0d1621", "#050a12"], ["#f7f2ff", "#af9eba", "#7d7492", "#a383e2", "#685588", "#3b3347", "#241e2c", "#130f18", "#0c080e"], ["#f1f1f1", "#c5cfc5", "#8f9c8f", "#9ee77a", "#499049", "#2c422c", "#1f2e1f", "#131a13", "#090d09"], ["#f6f0eb", "#b09c8d", "#807770", "#ecb081", "#896b50", "#42372c", "#2c241d", "#1b1612", "#0d0907"], ["#fff2f2", "#b09492", "#90706f", "#ef6c6c", "#90494a", "#4a2e2e", "#2e1f1f", "#1a1313", "#0d0909"]] },
+      { back: LIGHT.back, hues: [["#1b1f2e", "#6e7380", "#9ba1b2", "#6c8ffe", "#b9c9f5", "#d3ddf8", "#eaf0ff", "#f4f7ff", "#fbfcff"], ["#231b2e", "#74707c", "#a29dae", "#9d78df", "#cdbee7", "#e8e0f8", "#f0ebfa", "#f8f5fc", "#fcfbfe"], ["#1b2e1b", "#6d7e6d", "#99b099", "#62ec62", "#b8eab8", "#dafbda", "#eafdea", "#f6fff6", "#fbfffb"], ["#2e241b", "#7d7670", "#afa49d", "#c4713a", "#e8c7ad", "#f0dcce", "#fcf2ea", "#fdf8f4", "#fefdfb"], ["#2e1b1b", "#7e6d6d", "#b09999", "#ec6262", "#eab8b8", "#fbdada", "#fdeaea", "#fff6f6", "#fffbfb"]] },
+    ]
+    for (const t of themes) for (const hue of t.hues) {
+      const s = scale(Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900].map((step, i) => [step, hue[i]])))
+      const best = Math.max(...Object.values(s).map((c) => contrast(c, t.back)))
+      const chosen = shadeOf(s, t.back, t.back)
+      if (best >= 3) expect(contrast(chosen, t.back)).toBeGreaterThanOrEqual(3)
+      else expect(chosen).toBe(t.back)
+    }
+  })
+})

@@ -1,0 +1,99 @@
+// Pure helpers for the /usage-lens terminal page: no drawing, no SDK.
+
+import { PERIODS, type Period, type Summary } from "../shared/contract"
+import { fmtWhole, hiddenName } from "../shared/format"
+
+/** Next period in dir, wrapping around: ("30d", 1) -> "24h". */
+export function nextPeriod(p: Period, dir: 1 | -1): Period {
+  const i = PERIODS.indexOf(p)
+  return PERIODS[(i + dir + PERIODS.length) % PERIODS.length]
+}
+
+// The layout of the page by the width of the terminal: two columns fit from
+// one hundred characters. A bar has eight cells in general, fewer where a
+// column of the page is tight so that the names keep room, none where there is
+// none. No figure is ever given up for one.
+export type Layout = { readonly columns: 1 | 2; readonly cells: number }
+const LAYOUTS: [from: number, layout: Layout][] = [
+  [0, { columns: 1, cells: 0 }],
+  [52, { columns: 1, cells: 4 }],
+  [60, { columns: 1, cells: 8 }],
+  [100, { columns: 2, cells: 4 }],
+  [115, { columns: 2, cells: 6 }],
+  [120, { columns: 2, cells: 8 }],
+]
+
+/** The layout of a terminal `width` columns wide: that of the last row of `LAYOUTS` which begins at a width it has. The same layout is always the same object, so that what depends on it is drawn again when it changes, and then only. */
+export function layoutFor(width: number): Layout {
+  let layout = LAYOUTS[0][1]
+  for (const [from, next] of LAYOUTS) if (width >= from) layout = next
+  return layout
+}
+
+export function visibleTitle(title: string, id: string, hidden: boolean): string {
+  return hidden ? hiddenName("conv", id) : title
+}
+
+export function visibleProject(name: string, id: string, hidden: boolean): string {
+  return hidden ? hiddenName("project", id) : name
+}
+
+const ERROR_TEXT: Record<string, string> = {
+  db_not_found: "The OpenCode database was not found. Set OPENCODE_DB if it lives elsewhere.",
+  db_schema_changed: "OpenCode changed its database and usage-lens has not caught up.",
+  too_slow: "The report took too long. Try a shorter period.",
+  rpc_unavailable: "This terminal cannot reach the server plugin.",
+  standing_unavailable: "The standing cost arrives in week 2.",
+}
+
+export function errorText(code: string): string {
+  return (Object.hasOwn(ERROR_TEXT, code) ? ERROR_TEXT[code] : undefined) ?? "Something went wrong."
+}
+
+export function widgetText(s: Summary): string {
+  const t = s.totals.tokens
+  const total = t.input + t.output + t.reasoning + t.cacheRead + t.cacheWrite
+  return `24 h ${fmtWhole(total)} · 5 h ${fmtWhole(s.totals.last5h.tokens)}`
+}
+
+/** The filled cells of a bar `width` cells wide for a `part` of the whole (0 to 1): whole cells, then the eighth that comes nearest, so that a small part is still seen. The cells left empty are the track. */
+export function barText(part: number, width: number): string {
+  if (!(width > 0) || !(part > 0)) return ""
+  const eighths = Math.round(Math.min(1, part) * width * 8)
+  const whole = Math.floor(eighths / 8)
+  const eighth = eighths - whole * 8
+  return "█".repeat(whole) + (eighth ? "▏▎▍▌▋▊▉"[eighth - 1] : "")
+}
+
+/** The place of a name in a palette of `size` colors: from the name alone (sdbm over its code units), so that the same name keeps its color in every table, on every period and in every session. A palette with no color places every name at 0. */
+export function colorIndex(name: string, size: number): number {
+  let hash = 0
+  for (let i = 0; i < name.length; i++) hash = (Math.imul(hash, 65599) + name.charCodeAt(i)) >>> 0
+  return size > 0 ? hash % size : 0
+}
+
+type RGB = { readonly r: number; readonly g: number; readonly b: number }
+// The shades of a hue, the nearest to the vivid 400 first: what the host gives its agent names.
+const STEPS = [400, 300, 500, 200, 600, 100, 700, 800, 900]
+// A name is text: below this a color is hard to read on the background.
+const READABLE = 3
+// One channel of a color as light is measured, and the three together: the
+// relative luminance, on which a contrast is computed.
+const light = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+const luminance = ({ r, g, b }: RGB) => 0.2126 * light(r) + 0.7152 * light(g) + 0.0722 * light(b)
+const contrast = (a: RGB, b: RGB) => { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) }
+
+/** Among the shades of a hue of the categorical palette, the one nearest the vivid 400 that keeps 3:1 on `back`: the palette of a theme does not read the same in the light and in the dark, and in some themes no shade of 400 does. `fallback` when none does, or the hue has none. */
+export function shadeOf<C extends RGB>(scale: Readonly<Record<number, C>>, back: RGB, fallback: C): C {
+  const step = STEPS.find((s) => scale[s] !== undefined && contrast(scale[s], back) >= READABLE)
+  return step === undefined ? fallback : scale[step]
+}
+
+/** `text` in `room` cells: whole when it fits, else its beginning and one ellipsis at the end. The `truncate` of the renderer cuts in the middle. */
+export function cutEnd(text: string, room: number): string {
+  const chars = [...text]
+  return chars.length <= room ? text : room < 1 ? "" : chars.slice(0, room - 1).join("") + "…"
+}
+
+/** The keys of the page, for the footer: a key or two, then what it does. The four arrows are glyphs, as in the footers of the host: in words the line is 86 cells and wraps below 90 columns. */
+export const HELP = "← → period · ↑ ↓ pgup pgdn home end scroll · h names · r refresh · Esc back"

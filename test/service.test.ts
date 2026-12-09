@@ -1,0 +1,77 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterEach, expect, it } from "vitest"
+import { createFixtureDb } from "./fixture-db"
+import { NOW } from "./rows"
+import { BUDGET_MS, ServiceError, createService } from "../src/server/service"
+const dirs: string[] = []
+afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }) })
+function env() {
+  const dir = mkdtempSync(join(tmpdir(), "usage-lens-")); dirs.push(dir)
+  const path = join(dir, "opencode.db"); createFixtureDb(path)
+  return { OPENCODE_DB: path }
+}
+const code = (e: unknown) => (e as ServiceError).code
+it("answers a report from the database", async () => {
+  const s = createService({ env: env(), clock: () => 0, now: () => NOW })
+  const r = await s.report("7d")
+  expect(r.totals.steps).toBe(12)
+  expect(r.generatedAt).toBeGreaterThan(0)
+  expect((r.sources as unknown[]).length).toBe(5)
+  expect(JSON.parse(JSON.stringify(r))).toStrictEqual(r)              // nothing on the wire is NaN or undefined
+})
+it("answers a report without a clock: the default works detached", async () => {
+  const s = createService({ env: env(), now: () => NOW })
+  const r = await s.report("7d")
+  expect(r.totals.steps).toBe(12)
+})
+it("answers the summary of the last 24 hours", async () => {
+  const s = createService({ env: env(), clock: () => 0, now: () => NOW })
+  const r = await s.summary()
+  expect(r.period).toBe("24h"); expect(r.to - r.from).toBe(86_400_000); expect(r.generatedAt).toBe(NOW); expect(r.totals.steps).toBe(1)   // only the step of hour 71 falls in the last day
+})
+it("refuses the standing cost until week 2", async () => {
+  await expect(createService({ env: env(), clock: () => 0, now: () => NOW }).standing()).rejects.toSatisfy((e) => code(e) === "standing_unavailable")
+})
+it("fails clearly without a database", async () => {
+  await expect(createService({ env: { OPENCODE_DB: "/nonexistent/opencode.db" }, clock: () => 0, now: () => NOW }).report("7d")).rejects.toSatisfy((e) => code(e) === "db_not_found")
+})
+it("fails clearly when the schema changed", async () => {
+  const e = env()
+  const { DatabaseSync } = await import("node:sqlite"); const w = new DatabaseSync(e.OPENCODE_DB); w.exec("alter table session_v2 drop column parent_id"); w.close()
+  const err = await createService({ env: e, clock: () => 0, now: () => NOW }).report("7d").catch((x) => x)
+  expect(code(err)).toBe("db_schema_changed"); expect((err as Error).message).toContain("session_v2.parent_id")
+})
+it("fails clearly when the file is not a database", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "usage-lens-")); dirs.push(dir)
+  const e = { OPENCODE_DB: join(dir, "opencode.db") }
+  writeFileSync(e.OPENCODE_DB, "plain text, not sqlite")
+  const err = await createService({ env: e, clock: () => 0, now: () => NOW }).report("7d").catch((x) => x)
+  expect(code(err)).toBe("db_schema_changed"); expect((err as Error).message).toContain("The OpenCode database cannot be read:")
+})
+it("gives up past the budget", async () => {
+  let t = 0
+  const s = createService({ env: env(), clock: () => (t += BUDGET_MS + 1), now: () => NOW })
+  await expect(s.report("7d")).rejects.toSatisfy((e) => code(e) === "too_slow")
+})
+it("marks the sources not computed when the items were skipped inside the budget", async () => {
+  const times = [0, 3_000, 4_000]
+  const s = createService({ env: env(), clock: () => times.shift() ?? 9_999, now: () => NOW })
+  const r = await s.report("7d")
+  expect(r.sources).toEqual({ truncated: true })
+  const rules = r.recommendations.map((x) => x.rule)
+  for (const gone of ["shell-output", "subagent-reports", "unused-skill"]) expect(rules).not.toContain(gone)
+})
+it("answers an empty list of sources as a fact inside the budget", async () => {
+  const s = createService({ env: env(), clock: () => 0, now: () => NOW })
+  const r = await s.report("24h")
+  expect(r.sources).toEqual([])
+})
+it("truncates the sources when only they exceed the budget", async () => {
+  const times = [0, 1_000, 6_001]
+  const s = createService({ env: env(), clock: () => times.shift() ?? 9_999, now: () => NOW })
+  const r = await s.report("7d")
+  expect(r.sources).toEqual({ truncated: true })
+  expect(r.recommendations.map((x) => x.rule)).toEqual(["long-conversation"])
+})

@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "target": "esnext", "module": "esnext", "moduleResolution": "bundler", "lib": ["esnext"],
+    "strict": true, "noEmit": true, "skipLibCheck": true, "allowImportingTsExtensions": true,
+    "jsx": "preserve", "jsxImportSource": "@opentui/solid", "types": ["node"]
+  },
+  "include": ["src", "test"]
+}

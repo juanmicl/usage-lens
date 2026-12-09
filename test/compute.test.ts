@@ -1,0 +1,211 @@
+import { describe, expect, it } from "vitest"
+import { compute, type Rows } from "../src/shared/compute"
+import { FROM, H, M, NOW, T0, TO, fixtureRows, step } from "./rows"
+const sum = (t: { input: number; output: number; reasoning: number; cacheRead: number; cacheWrite: number }) => t.input + t.output + t.reasoning + t.cacheRead + t.cacheWrite
+describe("compute: totals and shares", () => {
+  const r = compute(fixtureRows(), "7d", NOW, { sources: false })
+  it("takes the period from now", () => { expect(r.from).toBe(FROM); expect(r.to).toBe(TO); expect(r.generatedAt).toBe(NOW) })
+  it("sums the twelve steps", () => {
+    expect(r.totals.steps).toBe(12)
+    expect(r.totals.tokens).toEqual({ input: 24_810, output: 1_330, reasoning: 0, cacheRead: 1_000, cacheWrite: 0 })
+    expect(r.totals.conversations).toBe(3)
+    expect(r.totals.subagents).toBe(1)
+  })
+  it("counts the last five hours and their rate", () => { expect(r.totals.last5h).toEqual({ tokens: 120, perHour: 24 }) })
+  it("splits by agent, largest first, shares adding to one", () => {
+    expect(r.byAgent.map((a) => a.key)).toEqual(["orchestrator", "old-agent", "fixer"])
+    expect(r.byAgent[0]).toMatchObject({ sessions: 2, steps: 9, tokens: { input: 14_610, output: 1_210, cacheRead: 1_000 } })
+    expect(r.byAgent[0].share).toBeCloseTo(16_820 / 27_140, 6)
+    expect(r.byAgent.reduce((s, a) => s + a.share, 0)).toBeCloseTo(1, 6)
+  })
+  it("splits by model with its variant", () => {
+    expect(r.byModel.map((m) => [m.key, m.sessions, m.steps, sum(m.tokens)])).toEqual([
+      ["glm-5.4#max", 1, 6, 14_620], ["old#max", 1, 1, 9_000], ["glm-5.3-flash", 2, 5, 3_520]])
+  })
+})
+describe("compute: conversations and fixed cost", () => {
+  const r = compute(fixtureRows(), "7d", NOW, { sources: false })
+  it("gives each root the tokens of its whole tree", () => {
+    expect(r.conversations.map((c) => [c.title, c.project, c.sessions, c.tokens && sum(c.tokens)])).toEqual([
+      ["Root one", "alpha", 2, 15_940], ["Old root", "alpha", 1, 9_000], ["Root two", "beta", 1, 2_200]])
+    expect(r.conversations[0].agents).toEqual(["fixer", "orchestrator"])
+    expect(r.conversations[0].projectId).toBe("p1")
+    expect(r.conversations[0].id).toBe("ses_r1")
+  })
+  it("takes the fixed cost only from sessions created in the period", () => {
+    expect(r.fixedCost).toEqual([{ agent: "fixer", median: 500, samples: 1 }, { agent: "orchestrator", median: 720, samples: 2 }])
+  })
+  it("counts the whole context of the first step as the fixed cost", () => {
+    const rows = fixtureRows()
+    rows.sessions.push({ id: "ses_f", parentId: null, projectId: "p1", agent: "new-agent", title: "F", timeCreated: T0 + H, timeUpdated: T0 + H })
+    rows.steps.push({ sessionId: "ses_f", time: T0 + H, agent: "new-agent", model: M.main, tokens: { input: 100, output: 0, reasoning: 0, cacheRead: 400, cacheWrite: 500 } })
+    const r = compute(rows, "7d", NOW, { sources: false })
+    expect(r.fixedCost).toEqual([
+      { agent: "fixer", median: 500, samples: 1 },
+      { agent: "new-agent", median: 1000, samples: 1 },
+      { agent: "orchestrator", median: 720, samples: 2 },
+    ])
+  })
+  it("returns at most five conversations", () => {
+    const rows = fixtureRows()
+    for (let i = 0; i < 7; i++) {
+      rows.sessions.push({ id: `ses_x${i}`, parentId: null, projectId: "p2", agent: "orchestrator", title: `X${i}`, timeCreated: T0 + H, timeUpdated: T0 + H })
+      rows.steps.push(step(`ses_x${i}`, 1, "orchestrator", 100 + i, 0, M.flash))
+    }
+    expect(compute(rows, "7d", NOW, { sources: false }).conversations).toHaveLength(5)
+  })
+})
+describe("compute: edges", () => {
+  it("gives zeros for a period without steps", () => {
+    const r = compute({ sessions: [], steps: [], items: [], compactions: [], projectName: () => "?" }, "24h", NOW, { sources: true })
+    expect(r.totals).toEqual({ tokens: { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 }, steps: 0, conversations: 0, subagents: 0, last5h: { tokens: 0, perHour: 0 } })
+    expect(r.byAgent).toEqual([]); expect(r.conversations).toEqual([]); expect(r.sources).toEqual([]); expect(r.recommendations).toEqual([])
+  })
+  it("makes a session its own root when a parent is missing or the parents cycle", () => {
+    const rows: Rows = { sessions: [
+      { id: "a", parentId: "gone", projectId: "p", agent: "x", title: "A", timeCreated: null, timeUpdated: null },
+      { id: "b", parentId: "c", projectId: "p", agent: "x", title: "B", timeCreated: null, timeUpdated: null },
+      { id: "c", parentId: "b", projectId: "p", agent: "x", title: "C", timeCreated: null, timeUpdated: null } ],
+      steps: [step("a", 1, "x", 100, 0, M.main), step("b", 1, "x", 100, 0, M.main), step("c", 1, "x", 100, 0, M.main)],
+      items: [], compactions: [], projectName: () => "p" }
+    const r = compute(rows, "7d", NOW, { sources: false })
+    expect(r.totals.conversations).toBe(3); expect(r.totals.subagents).toBe(2)   // b and c have a parent that exists
+    expect(r.conversations.map((c) => c.id).sort()).toEqual(["a", "b", "c"])
+  })
+  it("gives each member of a cycle its own conversation", () => {
+    const rows: Rows = { sessions: [
+      { id: "b", parentId: "c", projectId: "p", agent: "yb", title: "B", timeCreated: null, timeUpdated: null },
+      { id: "c", parentId: "b", projectId: "p", agent: "yc", title: "C", timeCreated: null, timeUpdated: null } ],
+      steps: [step("b", 1, "yb", 100, 0, M.main), step("c", 1, "yc", 900, 0, M.main)],
+      items: [], compactions: [], projectName: () => "p" }
+    const r = compute(rows, "7d", NOW, { sources: false })
+    expect(r.conversations.map((c) => [c.id, c.agents, c.tokens && sum(c.tokens)])).toEqual([
+      ["c", ["yc"], 900], ["b", ["yb"], 100]])
+  })
+  it("gives a zero share, not NaN, when the only step has every counter at 0", () => {
+    const rows: Rows = {
+      sessions: [{ id: "s", parentId: null, projectId: "p", agent: "x", title: "S", timeCreated: null, timeUpdated: null }],
+      steps: [{ sessionId: "s", time: T0, agent: "x", model: M.main, tokens: { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 } }],
+      items: [], compactions: [], projectName: () => "p",
+    }
+    const r = compute(rows, "7d", NOW, { sources: false })
+    expect(r.byAgent.map((a) => [a.key, a.share])).toEqual([["x", 0]])
+    expect(r.byModel.map((m) => [m.key, m.share])).toEqual([[M.main, 0]])
+    expect(r.conversations.map((c) => [c.id, c.share, c.tokens])).toEqual([
+      ["s", 0, { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 }]])
+  })
+})
+describe("compute: sources", () => {
+  it("charges each insertion its growth and its later re-reads", () => {
+    const r = compute(fixtureRows(), "7d", NOW, { sources: true })
+    expect(r.sources).toEqual([
+      { key: "shell", count: 2, growth: 780, downstream: 1380 },
+      { key: "subagent result", count: 1, growth: 800, downstream: 800 },
+      { key: "read", count: 1, growth: 300, downstream: 600 },
+      { key: "prompt", count: 1, growth: 200, downstream: 0 },
+      { key: "skill", count: 1, growth: 150, downstream: 0 },
+    ])
+  })
+  it("skips sources when asked", () => {
+    expect(compute(fixtureRows(), "7d", NOW, { sources: false }).sources).toEqual([])
+  })
+  it("never charges a negative growth", () => {
+    const rows = fixtureRows()
+    rows.compactions = []                                           // the context shrinks with no compaction row
+    const r = compute(rows, "7d", NOW, { sources: true })
+    for (const s of r.sources as { growth: number; downstream: number }[]) { expect(s.growth).toBeGreaterThanOrEqual(0); expect(s.downstream).toBeGreaterThanOrEqual(0) }
+    expect((r.sources as { key: string }[]).map((s) => s.key)).not.toContain("undefined")
+  })
+  it("attributes a shrinking context to nothing", () => {
+    const rows: Rows = {
+      sessions: [{ id: "s", parentId: null, projectId: "p", agent: "x", title: "S", timeCreated: null, timeUpdated: null }],
+      steps: [step("s", 1, "x", 1000, 100, M.main), step("s", 2, "x", 200, 0, M.main)],
+      items: [{ sessionId: "s", time: T0 + 1.5 * H, kind: "prompt", name: "", size: 50 }],
+      compactions: [], projectName: () => "p",
+    }
+    expect(compute(rows, "7d", NOW, { sources: true }).sources).toEqual([])
+  })
+  it("leaves the reasoning of the previous step out of the growth", () => {
+    const rows: Rows = {
+      sessions: [{ id: "s", parentId: null, projectId: "p", agent: "x", title: "S", timeCreated: null, timeUpdated: null }],
+      steps: [
+        { sessionId: "s", time: T0 + H, agent: "x", model: M.main, tokens: { input: 1000, output: 100, reasoning: 500, cacheRead: 0, cacheWrite: 0 } },
+        { sessionId: "s", time: T0 + 2 * H, agent: "x", model: M.main, tokens: { input: 1900, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 } },
+      ],
+      items: [{ sessionId: "s", time: T0 + 1.5 * H, kind: "prompt", name: "", size: 300 }],
+      compactions: [], projectName: () => "p",
+    }
+    expect(compute(rows, "7d", NOW, { sources: true }).sources).toEqual([{ key: "prompt", count: 1, growth: 300, downstream: 0 }])
+  })
+  it("charges only the half-open windows between chain steps", () => {
+    const rows: Rows = {
+      sessions: [{ id: "s", parentId: null, projectId: "p", agent: "x", title: "S", timeCreated: null, timeUpdated: null }],
+      steps: [
+        { sessionId: "s", time: 10, agent: "x", model: M.main, tokens: { input: 1000, output: 100, reasoning: 0, cacheRead: 0, cacheWrite: 0 } },
+        { sessionId: "s", time: 20, agent: "x", model: M.main, tokens: { input: 1500, output: 50, reasoning: 0, cacheRead: 0, cacheWrite: 0 } },
+        { sessionId: "s", time: 30, agent: "x", model: M.main, tokens: { input: 2600, output: 100, reasoning: 0, cacheRead: 0, cacheWrite: 0 } },
+        { sessionId: "s", time: 40, agent: "x", model: M.main, tokens: { input: 3000, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 } },
+      ],
+      items: [
+        { sessionId: "s", time: 10, kind: "notice", name: "", size: 50 },
+        { sessionId: "s", time: 15, kind: "tool", name: "shell", size: 50 },
+        { sessionId: "s", time: 20, kind: "tool", name: "read", size: 50 },
+        { sessionId: "s", time: 25, kind: "prompt", name: "", size: 100 },
+        { sessionId: "s", time: 30, kind: "tool", name: "shell", size: 200 },
+        { sessionId: "s", time: 34, kind: "subagent-result", name: "", size: 50 },
+        { sessionId: "s", time: 35, kind: "notice", name: "", size: 50 },
+        { sessionId: "s", time: 37, kind: "tool", name: "grep", size: 50 },
+        { sessionId: "s", time: 40, kind: "tool", name: "read", size: 50 },
+        { sessionId: "s", time: 45, kind: "prompt", name: "", size: 50 },
+      ],
+      compactions: [{ sessionId: "s", time: 20 }, { sessionId: "s", time: 35 }],
+      projectName: () => "p",
+    }
+    expect(compute(rows, "7d", NOW, { sources: true }).sources).toEqual([
+      { key: "prompt", count: 1, growth: 350, downstream: 0 },
+      { key: "shell", count: 1, growth: 700, downstream: 0 },
+    ])
+  })
+  it("counts the cache reads of a step as its context", () => {
+    const rows: Rows = {
+      sessions: [{ id: "s", parentId: null, projectId: "p", agent: "x", title: "S", timeCreated: null, timeUpdated: null }],
+      steps: [step("s", 1, "x", 1000, 0, M.main), step("s", 2, "x", 1100, 0, M.main, 1000)],
+      items: [{ sessionId: "s", time: T0 + 1.5 * H, kind: "notice", name: "", size: 50 }],
+      compactions: [], projectName: () => "p",
+    }
+    expect(compute(rows, "7d", NOW, { sources: true }).sources).toEqual([{ key: "notice", count: 1, growth: 100, downstream: 0 }])
+  })
+  it("attributes when the period stays under the pair bound", () => {
+    const rows: Rows = {
+      sessions: [{ id: "s", parentId: null, projectId: "p", agent: "x", title: "S", timeCreated: null, timeUpdated: null }],
+      steps: [step("s", 1, "x", 1000, 0, M.main), step("s", 2, "x", 1500, 0, M.main)],
+      items: [{ sessionId: "s", time: T0 + 1.5 * H, kind: "tool", name: "shell", size: 50 }],
+      compactions: [], projectName: () => "p",
+    }
+    expect(compute(rows, "7d", NOW, { sources: true }).sources).toEqual([{ key: "shell", count: 1, growth: 500, downstream: 0 }])
+  })
+  it("answers the sources truncated past the pair bound, and no rule that needs them", () => {
+    const rows: Rows = {
+      sessions: [{ id: "s", parentId: null, projectId: "p", agent: "x", title: "S", timeCreated: null, timeUpdated: null }],
+      steps: [], items: [], compactions: [], projectName: () => "p",
+    }
+    for (let i = 0; i < 10_000; i++) rows.steps.push(step("s", i * 0.001, "x", 1000 + i, 0, M.main))
+    for (let i = 0; i < 4_001; i++) rows.items.push({ sessionId: "s", time: T0 + i * 0.0005 * H, kind: "tool", name: "shell", size: 10 })
+    const r = compute(rows, "7d", NOW, { sources: true })          // 10 000 × 4 001 pairs: just over 40 000 000
+    expect(r.sources).toEqual({ truncated: true })
+    const rules = r.recommendations.map((x) => x.rule)
+    for (const gone of ["shell-output", "subagent-reports", "unused-skill"]) expect(rules).not.toContain(gone)
+  })
+})
+describe("compute: recommendations", () => {
+  it("advises from the figures of the fixture", () => {
+    const r = compute(fixtureRows(), "7d", NOW, { sources: true })
+    expect(r.recommendations.map((x) => [x.rule, x.percent.toFixed(1)])).toEqual([["long-conversation", "91.9"], ["shell-output", "49.6"], ["subagent-reports", "28.8"]])
+  })
+  it("advises compaction from the cache reads of the context", () => {
+    const rows: Rows = { sessions: [{ id: "s", parentId: null, projectId: "p", agent: "x", title: "S", timeCreated: null, timeUpdated: null }],
+      steps: [step("s", 1, "x", 400_100, 0, M.main, 400_000), step("s", 2, "x", 400_100, 0, M.main, 400_000)],
+      items: [], compactions: [], projectName: () => "p" }
+    expect(compute(rows, "7d", NOW, { sources: true }).recommendations.map((x) => [x.rule, x.percent])).toEqual([["long-context", 100]])
+  })
+})
