@@ -1,5 +1,5 @@
 {
-  "name": "usage-lens",
+  "name": "opencode-usage-lens",
   "version": "0.1.0",
   "description": "A /usage-lens page for OpenCode: which agent, conversation and source spends the tokens, and what to do about it.",
   "type": "module",

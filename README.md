@@ -8,7 +8,7 @@ spends the tokens, and what to do about it.
 ## Install
 
 ```sh
-opencode plugin add usage-lens
+opencode plugin add opencode-usage-lens
 ```
 
 The command writes the package into the configuration of OpenCode by

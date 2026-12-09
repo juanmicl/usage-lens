@@ -229,7 +229,7 @@ opencode plugin remove "git+file:///tmp/opencode/usage-lens-bench"
 ```
 
 Run that `plugin remove` before the bench copy is deleted, and before
-`opencode plugin add usage-lens`: with two entries the plugin would load
+`opencode plugin add opencode-usage-lens`: with two entries the plugin would load
 twice (not verified on a host).
 
 If the page does not appear, check the build in the cache: the path
