@@ -41,7 +41,8 @@ the server run on the same machine, as in the ordinary install, nothing
 leaves the machine; with a remote server the report travels to the
 terminal as the rest of the data of OpenCode does. The report carries
 the titles and the folder names of the five largest conversations; `h`
-hides them on the page. Built for OpenCode 2.5.0; it ran there on 2026-12-09.
+hides them on the page. Built for OpenCode 2.5.0; it ran there on
+2026-12-09.
 
 ## Development
 

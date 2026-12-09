@@ -178,7 +178,12 @@ OpenCode to 2.5.0 on 2026-12-09 at 06:23: every run recorded below was on
 (no tarball, no `file://`, no bare path). An install from Git packs the
 committed tree.
 
-**The test runs from a bench copy, not from this repository.** The install
+**Published on 2026-12-10.** The package is on the registry of npm as
+`opencode-usage-lens`: the install is `opencode plugin add
+opencode-usage-lens`. What follows is how it was tested before that,
+from a Git path; the registry does not meet it.
+
+**The test ran from a bench copy, not from this repository.** The install
 from the repository failed on 2026-12-09 (`NpmInstallFailedError: … git dep
 preparation failed`): for a Git dependency, npm runs a nested `npm install`
 whenever the package declares a `build` or a `prepare` script, and this
@@ -191,8 +196,7 @@ own, kept out of the published tree. `/tmp` is wiped at every reboot
 (2026-12-09, 14:54): after one the copy is built again before an update.
 Until then the plugin keeps loading from the cache of OpenCode; at that
 boot the service logged one warning, "failed to check plugin update", and
-loaded the plugin all the same. A package installed from the registry of
-npm does not meet that path, so the package on npm is not concerned.
+loaded the plugin all the same.
 
 ```bash
 opencode plugin add "git+file:///tmp/opencode/usage-lens-bench"
@@ -228,9 +232,9 @@ afterwards — the open terminal keeps the page):
 opencode plugin remove "git+file:///tmp/opencode/usage-lens-bench"
 ```
 
-Run that `plugin remove` before the bench copy is deleted, and before
-`opencode plugin add opencode-usage-lens`: with two entries the plugin would load
-twice (not verified on a host).
+The owner ran that `plugin remove` before `opencode plugin add
+opencode-usage-lens`, on 2026-12-10: with two entries the plugin would
+load twice (not verified on a host).
 
 If the page does not appear, check the build in the cache: the path
 `~/.cache/opencode/npm/git-usage-lens-*/<timestamp>/node_modules/usage-lens/dist/`
@@ -358,3 +362,17 @@ from inside a session, the period with no steps, the dark theme, a long
 title or name cut, the entry "Usage" of the palette, what `r` shows while
 it recalculates. The keys of scroll and the return of `Esc` were not in
 the build he ran.
+
+### Run of 2026-12-10 (owner)
+
+Installed from the registry of npm: `plugin remove` of the bench copy,
+then `opencode plugin add opencode-usage-lens` (about 00:05). The owner
+reports "it works". Read by the controller: a generation of
+`opencode-usage-lens@latest` in the cache at 00:05:39, its bundle of
+the page of the size of the head (42 073 bytes); the service loaded it
+at 00:05:40 and at 00:32:47; the log holds no error of the plugin since
+the install (one failure of the CLI the evening before, at 23:40: an
+`add` under the name the registry had refused). The tarball of the
+registry holds the five files of the build of the repository, identical
+byte for byte; and in an empty directory `npm install --ignore-scripts
+opencode-usage-lens@0.1.0` brings the package with its three peers.
