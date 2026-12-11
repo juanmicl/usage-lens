@@ -48,6 +48,21 @@ describe("createLens against the real client", () => {
     await expect(lens.report("7d")).rejects.toSatisfy((e) => errorCode(e) === "db_not_found")
     expect(requests[0].url).toContain("/api/rpc/usage-lens/report")
   })
+  it("sends sessionId when given and omits it when absent or empty", async () => {
+    const requests: Recorded[] = []
+    const lens = createLens(recordingClient(requests))
+    await lens.report("all", "ses_r1")
+    await lens.report("24h", "")
+    await lens.report("24h", undefined)
+    expect(requests.map((r) => r.body)).toEqual([
+      { input: { period: "all", sessionId: "ses_r1" } },
+      { input: { period: "24h" } },
+      { input: { period: "24h" } },
+    ])
+    for (const r of requests.slice(1)) {
+      expect(Object.hasOwn((r.body as { input: object }).input, "sessionId")).toBe(false)
+    }
+  })
 })
 
 describe("createLens", () => {
@@ -56,6 +71,10 @@ describe("createLens", () => {
     const client = { rpc: (definition: unknown) => { calls.push(definition); return { report: async (i: unknown) => ({ got: i }), summary: async () => ({ ok: true }) } } }
     const lens = createLens(client)
     expect(await lens.report("7d")).toEqual({ got: { period: "7d" } })
+    expect(await lens.report("all", "ses_r1")).toEqual({ got: { period: "all", sessionId: "ses_r1" } })
+    const empty = (await lens.report("24h", "")) as unknown as { got: Record<string, unknown> }
+    expect(empty).toEqual({ got: { period: "24h" } })
+    expect(Object.hasOwn(empty.got, "sessionId")).toBe(false)
     expect(await lens.summary()).toEqual({ ok: true })
     expect((calls[0] as { id: string }).id).toBe(RPC_ID)
   })

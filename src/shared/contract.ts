@@ -5,11 +5,19 @@ import type { Rpc } from "@opencode/schema/rpc"
 export const PERIODS = ["24h", "7d", "30d"] as const
 export type Period = (typeof PERIODS)[number]
 
+// The periods a report may take: the three global ones, plus "all", which is
+// only ever answered for one session (a session-scoped report).
+export const SESSION_PERIODS = ["24h", "7d", "30d", "all"] as const
+export type ReportPeriod = (typeof SESSION_PERIODS)[number]
+
 export const PERIOD_MS: Record<Period, number> = {
   "24h": 86_400_000,
   "7d": 604_800_000,
   "30d": 2_592_000_000,
 }
+
+// The conversation a session-scoped report answers for: the root of the tree.
+export type ReportSession = { id: string; title: string; project: string; projectId: string }
 
 export const RPC_ID = "usage-lens"
 
@@ -62,10 +70,11 @@ export type SourceRow = { key: string; count: number; growth: number; downstream
 export type ErrorCode = "db_not_found" | "db_schema_changed" | "too_slow" | "standing_unavailable"
 
 export type Report = {
-  period: Period
+  period: ReportPeriod
   from: number // milliseconds, inclusive
   to: number // exclusive
   generatedAt: number
+  session?: ReportSession // the conversation of a session-scoped report; absent on a global one
   totals: Totals
   byAgent: Share[]
   byModel: Share[] // key: model id, and "#variant" when set
@@ -100,7 +109,10 @@ export const rpcDefinition = {
     report: {
       input: {
         type: "object",
-        properties: { period: { type: "string", enum: ["24h", "7d", "30d"] } },
+        properties: {
+          period: { type: "string", enum: ["24h", "7d", "30d", "all"] },
+          sessionId: { type: "string" },                        // present on a session-scoped report
+        },
         required: ["period"],
         additionalProperties: false,
       },

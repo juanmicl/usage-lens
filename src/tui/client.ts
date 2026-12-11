@@ -3,9 +3,9 @@
 // errorCode.
 
 import type { RpcCallOptions, RpcClient } from "@opencode/client"
-import { rpcDefinition, type Period, type Report, type Summary } from "../shared/contract"
+import { rpcDefinition, type Report, type ReportPeriod, type Summary } from "../shared/contract"
 
-export type Lens = { report(period: Period): Promise<Report>; summary(): Promise<Summary> }
+export type Lens = { report(period: ReportPeriod, sessionId?: string): Promise<Report>; summary(): Promise<Summary> }
 
 const CODES = new Set([
   "db_not_found",
@@ -58,7 +58,7 @@ export function createLens(client: unknown, directory?: string): Lens {
     }
   }
   return {
-    report: (period) => call("report", { period }) as Promise<Report>,
+    report: (period, sessionId) => call("report", sessionId ? { period, sessionId } : { period }) as Promise<Report>,
     summary: () => call("summary", {}) as Promise<Summary>,
   }
 }

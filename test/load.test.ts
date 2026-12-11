@@ -6,7 +6,7 @@ import { afterEach, expect, it } from "vitest"
 import { openReadonly } from "../src/server/driver"
 import { loadBase, loadItems, modelKey } from "../src/server/load"
 import { createFixtureDb } from "./fixture-db"
-import { FROM, H, T0, TO, fixtureRows } from "./rows"
+import { FROM, H, NOW, T0, TO, fixtureRows } from "./rows"
 const dirs: string[] = []
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }) })
 async function fixture() {
@@ -40,6 +40,41 @@ it("reads the name of a project on both separators", () => {
 it("loadItems reads tools, prompts and the results of sub-agents", async () => {
   expect(sorted(loadItems(await fixture(), FROM, TO))).toEqual(sorted(fixtureRows().items))
 })
+it("loadBase scopes to the whole tree of a session, asked by root or by child", async () => {
+  const db = await fixture()
+  const root = loadBase(db, FROM, TO, "ses_r1")
+  expect(root.session).toEqual({ id: "ses_r1", title: "Root one", project: "alpha", projectId: "p1" })
+  expect([...root.sessionIds!].sort()).toEqual(["ses_c1", "ses_r1"])
+  expect(root.sessions.map((s) => s.id).sort()).toEqual(["ses_c1", "ses_r1"])
+  expect(sorted(root.steps)).toEqual(sorted(fixtureRows().steps.filter((s) => s.sessionId !== "ses_r2" && s.sessionId !== "ses_old")))
+  expect(root.compactions).toEqual(fixtureRows().compactions)
+  const child = loadBase(db, FROM, TO, "ses_c1")                      // the child climbs to the root
+  expect(child.session?.id).toBe("ses_r1")
+  expect(child.steps).toHaveLength(8)
+  db.close()
+})
+it("loadBase scopes the tree to the window, and to all time without one", async () => {
+  const db = await fixture()
+  expect(loadBase(db, NOW - 24 * H, TO, "ses_r1").steps.map((s) => s.time)).toEqual([T0 + 71 * H])
+  const all = loadBase(db, null, TO, "ses_r1")                        // all time: the tree alone bounds it
+  expect(all.steps).toHaveLength(8)                                   // ses_old's step stays out: another tree
+  expect(all.compactions).toEqual(fixtureRows().compactions)
+  db.close()
+})
+it("loadBase answers an empty tree and a bare session for an unknown id", async () => {
+  const rows = loadBase(await fixture(), FROM, TO, "gone")
+  expect(rows.sessions).toEqual([]); expect(rows.steps).toEqual([]); expect(rows.compactions).toEqual([])
+  expect(rows.sessionIds!.size).toBe(0)
+  expect(rows.session).toEqual({ id: "gone", title: "", project: "", projectId: "" })
+})
+it("loadItems scopes to the sessions of the tree, and to none", async () => {
+  const db = await fixture()
+  const { sessionIds } = loadBase(db, FROM, TO, "ses_r1")
+  expect(sorted(loadItems(db, FROM, TO, sessionIds))).toEqual(sorted(fixtureRows().items.filter((i) => i.sessionId !== "ses_r2")))
+  expect(loadItems(db, FROM, TO, new Set())).toEqual([])
+  expect(loadItems(db, null, TO, sessionIds)).toHaveLength(5)
+  db.close()
+})
 it("reads a background result by its kind: a sub-agent is a result, the rest are tools", () => {
   const texts = ['<background-result kind="subagent">body', '<background-result kind="shell">$ ls', '<background-result kind="codemode">ran', "<background-result>no kind"]
   const fake = { all: (sql: string) => sql.includes("system")
@@ -65,8 +100,9 @@ it("skips the rows a forked session copied from its parent, keeps its own", asyn
   const dir = mkdtempSync(join(tmpdir(), "usage-lens-")); dirs.push(dir)
   const path = join(dir, "opencode.db"); createFixtureDb(path)
   const w = new DatabaseSync(path)
-  // Forked from ses_r1 at T0 + 20h: the copied rows predate the fork, the own ones follow it
-  w.exec(`insert into session_v2 values ('ses_f', null, 'ses_r1', 'p1', 'orchestrator', 'Fork', ${T0 + 20 * H}, ${T0 + 21 * H})`)
+  // Forked from ses_r1 at T0 + 20h, and also its child so a scoped load of the tree reaches it:
+  // the copied rows predate the fork, the own ones follow it
+  w.exec(`insert into session_v2 values ('ses_f', 'ses_r1', 'ses_r1', 'p1', 'orchestrator', 'Fork', ${T0 + 20 * H}, ${T0 + 21 * H})`)
   w.exec(`insert into session_v2 values ('ses_f2', null, 'ses_r1', 'p1', 'x', 'Fork no time', null, null)`)   // creation time unknown: its rows stay
   const tk = (t: number) => `{"tokens":{"input":11,"output":0,"reasoning":0,"cache":{"read":0,"write":0}},"time":{"created":${t}}}`
   w.exec(`insert into session_message values ('mf1', 'ses_f', 'assistant', ${T0 + 5 * H}, '${tk(T0 + 5 * H)}')`)      // copied before the fork
@@ -80,6 +116,9 @@ it("skips the rows a forked session copied from its parent, keeps its own", asyn
   expect(steps.filter((s) => s.sessionId === "ses_f")).toEqual([{ sessionId: "ses_f", time: T0 + 25 * H, agent: "orchestrator", model: "?", tokens: { input: 11, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 } }])
   expect(steps.filter((s) => s.sessionId === "ses_f2")).toHaveLength(1)   // the fork with unknown creation time keeps its row
   expect(loadItems(db, FROM, TO).filter((i) => i.sessionId === "ses_f")).toEqual([])
+  const scoped = loadBase(db, FROM, TO, "ses_r1")                     // the guard holds on a scoped load too
+  expect(scoped.steps.filter((s) => s.sessionId === "ses_f").map((s) => s.time)).toEqual([T0 + 25 * H])
+  expect(loadItems(db, FROM, TO, scoped.sessionIds).filter((i) => i.sessionId === "ses_f")).toEqual([])
   db.close()
 })
 it("measures a tool by the text of its result, and reads a system message as a notice", () => {

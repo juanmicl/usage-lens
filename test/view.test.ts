@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest"
-import { HELP, barText, colorIndex, cutEnd, errorText, layoutFor, nextPeriod, shadeOf, visibleProject, visibleTitle, widgetText } from "../src/tui/view"
-import type { Summary } from "../src/shared/contract"
+import { HELP, barText, colorIndex, cutEnd, errorText, formatRange, helpText, layoutFor, nextPeriod, shadeOf, visibleProject, visibleTitle, widgetText } from "../src/tui/view"
+import { SESSION_PERIODS, type Summary } from "../src/shared/contract"
 describe("view", () => {
   it("walks the periods in a circle", () => {
     expect(nextPeriod("24h", 1)).toBe("7d"); expect(nextPeriod("30d", 1)).toBe("24h"); expect(nextPeriod("24h", -1)).toBe("30d")
+    expect(nextPeriod("30d", 1, SESSION_PERIODS)).toBe("all")
+    expect(nextPeriod("all", 1, SESSION_PERIODS)).toBe("24h")
+    expect(nextPeriod("24h", -1, SESSION_PERIODS)).toBe("all")
+    expect(nextPeriod("all", -1, SESSION_PERIODS)).toBe("30d")
+    expect(nextPeriod("all", -1)).toBe("24h")
   })
   it("hides names behind stable codes", () => {
     expect(visibleTitle("Root one", "ses_r1", false)).toBe("Root one")
@@ -27,6 +32,38 @@ describe("view", () => {
   it("names the keys, the six of scroll included, on one line of 80 columns", () => {
     expect(HELP).toBe("← → period · ↑ ↓ pgup pgdn home end scroll · h names · r refresh · Esc back")
     expect(HELP.length).toBeLessThanOrEqual(76)
+  })
+  it("adds the scope toggle to the footer only when a session is open, keeping it on one line of 80 columns", () => {
+    expect(helpText(false, false)).toBe(HELP)
+    expect(helpText(false, true)).toBe(HELP)
+    const inSession = helpText(true, true)
+    const inAll = helpText(true, false)
+    expect(inSession).toContain("s all")
+    expect(inSession).not.toContain("s session")
+    expect(inAll).toContain("s session")
+    expect(inAll).not.toContain("s all")
+    for (const line of [inSession, inAll]) {
+      expect(line.length).toBeLessThanOrEqual(76)
+      for (const token of ["← → period", "scroll", "h names", "r refresh", "Esc back"]) expect(line).toContain(token)
+    }
+  })
+  it("formats the range of every period, and avoids RangeError when from >= to", () => {
+    const day = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" })
+    const dayTime = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
+    const to = Date.UTC(2026, 11, 11, 15, 0)
+    const hour = 3_600_000
+    const oneDay = 86_400_000
+    expect(formatRange("all", to, to)).toBe("all time")
+    expect(formatRange("all", to + 1000, to)).toBe("all time")
+    expect(formatRange("all", to - 2 * hour, to)).toBe(dayTime.formatRange(new Date(to - 2 * hour), new Date(to - 1)))
+    expect(formatRange("all", to - oneDay, to)).toBe(dayTime.formatRange(new Date(to - oneDay), new Date(to - 1)))
+    expect(formatRange("all", to - oneDay - 1, to)).toBe(day.formatRange(new Date(to - oneDay - 1), new Date(to - 1)))
+    expect(formatRange("all", to - 5 * oneDay, to)).toBe(day.formatRange(new Date(to - 5 * oneDay), new Date(to - 1)))
+    expect(formatRange("24h", to - oneDay, to)).toBe(dayTime.formatRange(new Date(to - oneDay), new Date(to - 1)))
+    expect(formatRange("24h", to, to)).toBe(dayTime.formatRange(new Date(to), new Date(to)))
+    expect(formatRange("7d", to - 7 * oneDay, to)).toBe(day.formatRange(new Date(to - 7 * oneDay), new Date(to - 1)))
+    expect(formatRange("30d", to - 30 * oneDay, to)).toBe(day.formatRange(new Date(to - 30 * oneDay), new Date(to - 1)))
+    expect(formatRange("7d", to + 1000, to)).toBe(day.formatRange(new Date(to + 1000), new Date(to + 1000)))
   })
 
   // Round 5, the design pass: the bar and the color of a row.

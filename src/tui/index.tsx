@@ -28,7 +28,14 @@ const plugin: Plugin.Definition = {
     let origin: Route | undefined
     const back = () => context.ui.router.navigate(origin ?? { type: "home" })
     register(context, "the page could not be registered", () =>
-      context.ui.router.register({ name: "usage", render: () => <UsagePage context={context} back={back} /> }),
+      context.ui.router.register({
+        name: "usage",
+        render: (input) => {
+          const raw = input.data?.sessionId
+          const sessionId = typeof raw === "string" && raw.length > 0 ? raw : undefined
+          return <UsagePage context={context} back={back} sessionId={sessionId} />
+        },
+      }),
     )
     register(context, "the footer widget could not be registered", () =>
       context.ui.slot({ append: "home.footer.status", render: () => <Widget context={context} /> }),
@@ -53,7 +60,8 @@ const plugin: Plugin.Definition = {
                     const current = context.ui.router.current()
                     if (current.type === "plugin" && current.id === ID) return
                     origin = { ...current }
-                    context.ui.router.navigate({ type: "plugin", id: ID, name: "usage" })
+                    const sessionId = current.type === "session" ? current.sessionID : undefined
+                    context.ui.router.navigate({ type: "plugin", id: ID, name: "usage", data: sessionId ? { sessionId } : undefined })
                   },
                 },
               ],

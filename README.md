@@ -28,11 +28,17 @@ costs per agent, and up to five recommendations, each with its figure
 and its setting. The footer of the home screen shows the tokens of the
 last 24 hours and of the last 5 hours.
 
+Opened from inside a session, the page starts on that conversation
+(its root session and sub-agents) over the last 24 hours, with `all`
+for the whole session; opened from the home screen, it starts on all
+sessions over the last 24 hours.
+
 Keys in the page: left and right change the period (24 hours, 7 days,
-30 days), up, down, page up, page down, home and end scroll (also `k`
-and `j`, as in a session), `h` hides the titles and the names of the
-folders, `r` recalculates, `Esc` goes back to the screen you came
-from.
+30 days, plus `all` in a session), `s` switches between this session
+and all sessions, up, down, page up, page down, home and end scroll
+(also `k` and `j`, as in a session), `h` hides the titles and the names
+of the folders, `r` recalculates, `Esc` goes back to the screen you
+came from.
 
 ## How it works
 

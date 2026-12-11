@@ -1,12 +1,12 @@
 // Pure helpers for the /usage-lens terminal page: no drawing, no SDK.
 
-import { PERIODS, type Period, type Summary } from "../shared/contract"
+import { PERIODS, PERIOD_MS, type ReportPeriod, type Summary } from "../shared/contract"
 import { fmtWhole, hiddenName } from "../shared/format"
 
 /** Next period in dir, wrapping around: ("30d", 1) -> "24h". */
-export function nextPeriod(p: Period, dir: 1 | -1): Period {
-  const i = PERIODS.indexOf(p)
-  return PERIODS[(i + dir + PERIODS.length) % PERIODS.length]
+export function nextPeriod(p: ReportPeriod, dir: 1 | -1, periods: readonly ReportPeriod[] = PERIODS): ReportPeriod {
+  const i = periods.indexOf(p)
+  return i < 0 ? periods[0] : periods[(i + dir + periods.length) % periods.length]
 }
 
 // The layout of the page by the width of the terminal: two columns fit from
@@ -95,5 +95,22 @@ export function cutEnd(text: string, room: number): string {
   return chars.length <= room ? text : room < 1 ? "" : chars.slice(0, room - 1).join("") + "…"
 }
 
+const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" })
+const DAY_AND_TIME = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
+
+/** The dates a report covers, in the local time; "all time" when an "all" report holds no span. */
+export function formatRange(period: ReportPeriod, from: number, to: number): string {
+  if (period === "all" && from >= to) return "all time"
+  const end = Math.max(from, to - 1)
+  const fmt = period === "24h" || (period === "all" && to - from <= PERIOD_MS["24h"]) ? DAY_AND_TIME : DAY
+  return fmt.formatRange(new Date(from), new Date(end))
+}
+
 /** The keys of the page, for the footer: a key or two, then what it does. The four arrows are glyphs, as in the footers of the host: in words the line is 86 cells and wraps below 90 columns. */
 export const HELP = "← → period · ↑ ↓ pgup pgdn home end scroll · h names · r refresh · Esc back"
+
+/** The footer keys: `HELP` when no session is open, or with `s` to toggle scope while staying on one 80-column line. */
+export function helpText(hasSession: boolean, inSession: boolean): string {
+  if (!hasSession) return HELP
+  return `← → period · s ${inSession ? "all" : "session"} · ↑ ↓ scroll · h names · r refresh · Esc back`
+}

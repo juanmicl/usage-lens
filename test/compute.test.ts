@@ -209,3 +209,29 @@ describe("compute: recommendations", () => {
     expect(compute(rows, "7d", NOW, { sources: true }).recommendations.map((x) => [x.rule, x.percent])).toEqual([["long-context", 100]])
   })
 })
+describe("compute: all", () => {
+  const r = compute(fixtureRows(), "all", NOW, { sources: false })
+  it("spans from the earliest step or session creation", () => {
+    expect(r.period).toBe("all")
+    expect(r.from).toBe(T0 - 120 * H)                                   // ses_old's timeCreated, older than any step
+    expect(r.to).toBe(NOW)
+  })
+  it("counts the fixed cost of every session with a creation time", () => {
+    expect(r.fixedCost).toEqual([
+      { agent: "fixer", median: 500, samples: 1 },
+      { agent: "old-agent", median: 9000, samples: 1 },
+      { agent: "orchestrator", median: 720, samples: 2 },
+    ])
+  })
+  it("starts at now when the rows hold no time", () => {
+    const rows: Rows = { sessions: [{ id: "s", parentId: null, projectId: "p", agent: "x", title: "S", timeCreated: null, timeUpdated: null }], steps: [], items: [], compactions: [], projectName: () => "p" }
+    expect(compute(rows, "all", NOW, { sources: false }).from).toBe(NOW)
+  })
+  it("carries the session on a session report and no session key on a global one", () => {
+    const session = { id: "ses_r1", title: "Root one", project: "alpha", projectId: "p1" }
+    const s = compute(fixtureRows(), "all", NOW, { sources: false, session })
+    expect(s.session).toEqual(session)
+    expect(JSON.parse(JSON.stringify(s))).toStrictEqual(s)              // nothing on the wire is undefined
+    expect("session" in compute(fixtureRows(), "7d", NOW, { sources: false })).toBe(false)
+  })
+})

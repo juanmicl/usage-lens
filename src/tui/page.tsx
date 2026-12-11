@@ -8,20 +8,23 @@ import type { BoxRenderable, RGBA, ScrollBoxRenderable } from "@opentui/core"
 import type { Plugin } from "@opencode/plugin/tui"
 import { useTerminalDimensions } from "@opentui/solid"
 import { Index, Match, Show, Switch, batch, createMemo, createSignal, onMount, type JSX } from "solid-js"
-import { PERIODS, type Period, type Recommendation, type Report, type Share, type Tokens } from "../shared/contract"
+import { PERIODS, SESSION_PERIODS, type Recommendation, type Report, type ReportPeriod, type ReportSession, type Share, type Tokens } from "../shared/contract"
 import { fmt, pct } from "../shared/format"
 import { createLens, errorCode } from "./client"
-import { HELP, barText, colorIndex, cutEnd, errorText, layoutFor, nextPeriod, shadeOf, visibleProject, visibleTitle, type Layout } from "./view"
+import { barText, colorIndex, cutEnd, errorText, formatRange, helpText, layoutFor, nextPeriod, shadeOf, visibleProject, visibleTitle, type Layout } from "./view"
 
 type TuiContext = Plugin.Context
 type Theme = TuiContext["theme"]
 
 // The page never grows past this width: two wider columns are hard to read across.
 const MAX_WIDTH = 120
-const SHORT: Record<Period, string> = { "24h": "24 h", "7d": "7 d", "30d": "30 d" }
-const LONG: Record<Period, string> = { "24h": "24 hours", "7d": "7 days", "30d": "30 days" }
-const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" })
-const DAY_AND_TIME = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
+const SHORT: Record<ReportPeriod, string> = { "24h": "24 h", "7d": "7 d", "30d": "30 d", all: "all" }
+const PENDING: Record<ReportPeriod, string> = {
+  "24h": "Reading the last 24 hours…",
+  "7d": "Reading the last 7 days…",
+  "30d": "Reading the last 30 days…",
+  all: "Reading this session…",
+}
 const TIME = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" })
 
 // The colors the page draws with, all taken from the theme of the terminal.
@@ -53,10 +56,6 @@ const styleOf = (p: Palette, tone: Tone = "base") =>
 
 const total = (t: Tokens) => t.input + t.output + t.reasoning + t.cacheRead + t.cacheWrite
 
-// The days a period covers, in the local time.
-const range = (period: Period, from: number, to: number) =>
-  (period === "24h" ? DAY_AND_TIME : DAY).formatRange(new Date(from), new Date(to - 1))
-
 // The line between the two columns: one upright, no corners.
 const BAR = { topLeft: "", topRight: "", bottomLeft: "", bottomRight: "", horizontal: "", vertical: "│", topT: "", bottomT: "", leftT: "", rightT: "", cross: "" }
 
@@ -69,15 +68,23 @@ function Line(props: { p: () => Palette; parts: Part[]; wrap?: boolean }) {
   )
 }
 
-/** The title of the page, and the period switcher at the other end of the line: three segments, the one in use drawn inside out. */
-function TitleRow(props: { p: () => Palette; period: Period }) {
+/** The title of the page, and the period switcher at the other end of the line: the segments for the active scope, the one in use drawn inside out. */
+function TitleRow(props: { p: () => Palette; period: ReportPeriod; inSession: boolean; session?: ReportSession; hidden?: boolean }) {
   const off = () => ({ fg: props.p().muted })
+  const periods = () => (props.inSession ? SESSION_PERIODS : PERIODS)
+  const heading = (): Part[] => {
+    if (props.session) {
+      const title = visibleTitle(props.session.title.trim(), props.session.id, props.hidden ?? false) || "Untitled"
+      return [["usage-lens", "bold"], [" · ", "muted"], [title]]
+    }
+    return [["usage-lens", "bold"], [" · ", "muted"], [props.inSession ? "This session" : "All sessions"]]
+  }
   return (
     <box flexDirection="row" justifyContent="space-between" columnGap={2}>
-      <Line p={props.p} parts={[["usage", "bold"]]} />
-      <text>
+      <Fit p={props.p} parts={heading()} />
+      <text flexShrink={0} wrapMode="none">
         <span style={off()}>{"‹ "}</span>
-        {PERIODS.map((period) => (
+        {periods().map((period) => (
           <span style={period === props.period ? { fg: props.p().back, bg: props.p().base, bold: true } : off()}>{` ${SHORT[period]} `}</span>
         ))}
         <span style={off()}>{" ›"}</span>
@@ -107,16 +114,35 @@ type Row = { name: string; figures: string[]; part?: number }
 // The width of each column of figures of a table: its heading, or its widest cell. The name takes what they leave.
 const widths = (head: string[], rows: Row[]) => head.slice(1).map((h, i) => Math.max(h.length, ...rows.map((row) => row.figures[i].length)))
 
+// Cut styled runs to `room` cells total, preserving each run's tone up to the cut.
+const cutParts = (parts: Part[], room: number): Part[] => {
+  const cut = [...cutEnd(parts.map((x) => x[0]).join(""), room)]
+  const out: Part[] = []
+  let i = 0
+  for (const [text, tone] of parts) {
+    if (i >= cut.length) break
+    const len = [...text].length
+    out.push([cut.slice(i, i + len).join(""), tone])
+    i += len
+  }
+  return out
+}
+
 /**
- * A name in the room its row leaves it: whole when it fits, else cut at the end with one ellipsis.
+ * A name or styled line in the room its row leaves it: whole when it fits, else cut at the end with one ellipsis.
  * The page cuts it itself (the `truncate` of the renderer cuts in the middle): the box is the room, its width comes from the layout, one frame late.
  * shortcut: a character two cells wide counts as one, so a name of those is cut short without the mark; count cells when a name needs it.
  */
-function Fit(props: { text: string; fg: () => RGBA }) {
+function Fit(props: { text: string; fg: () => RGBA; p?: never; parts?: never } | { p: () => Palette; parts: Part[]; text?: never; fg?: never }) {
   const [room, setRoom] = createSignal(Infinity)
+  const hasParts = "parts" in props
   return (
-    <box flexDirection="row" flexGrow={1} onSizeChange={function (this: BoxRenderable) { setRoom(this.width) }}>
-      <text wrapMode="none" fg={props.fg()}>{cutEnd(props.text, room())}</text>
+    <box flexDirection="row" flexGrow={1} minWidth={0} overflow="hidden" onSizeChange={function (this: BoxRenderable) { setRoom(this.width) }}>
+      {hasParts ? (
+        <Line p={props.p!} parts={cutParts(props.parts!, room())} />
+      ) : (
+        <text wrapMode="none" fg={props.fg!()}>{cutEnd(props.text!, room())}</text>
+      )}
     </box>
   )
 }
@@ -290,7 +316,7 @@ function OneColumn(props: { p: () => Palette; r: Report; hidden: boolean; cells:
     <box flexDirection="column" rowGap={1}>
       <Shares p={props.p} title="Tokens by agent" rows={props.r.byAgent} w={shareW} cells={props.cells} />
       <Shares p={props.p} title="Tokens by model" rows={props.r.byModel} w={shareW} cells={props.cells} />
-      <Conversations p={props.p} r={props.r} hidden={props.hidden} />
+      {props.r.session === undefined ? <Conversations p={props.p} r={props.r} hidden={props.hidden} /> : null}
       <Sources p={props.p} r={props.r} cells={props.cells} />
       <FixedCost p={props.p} r={props.r} />
       <Advice p={props.p} list={props.r.recommendations} />
@@ -309,7 +335,7 @@ function TwoColumns(props: { p: () => Palette; r: Report; hidden: boolean; cells
         <>
           {/* A column is narrow here: one cell, not two, between the figures leaves the names four more. */}
           <Shares p={props.p} title="Tokens by agent" rows={props.r.byAgent} gap={1} cells={props.cells} />
-          <Conversations p={props.p} r={props.r} hidden={props.hidden} />
+          {props.r.session === undefined ? <Conversations p={props.p} r={props.r} hidden={props.hidden} /> : null}
           <FixedCost p={props.p} r={props.r} />
         </>,
       )}
@@ -325,21 +351,19 @@ function TwoColumns(props: { p: () => Palette; r: Report; hidden: boolean; cells
   )
 }
 
-// The four lines of the header: the days covered and the state of the page, then the two lines of totals.
+// The lines of the header: the dates covered and the state of the page, then the two lines of totals.
 const notes = (r: Report, loading: boolean, hidden: boolean): Part[] => [
-  [range(r.period, r.from, r.to), "muted"],
+  [formatRange(r.period, r.from, r.to), "muted"],
   [loading ? " · recalculating…" : ` · calculated ${TIME.format(r.generatedAt)}`, "muted"],
   ...(hidden ? [[" · names hidden", "muted"] as Part] : []),
 ]
-const totals = (t: Report["totals"]): Part[] => [
+const totals = (t: Report["totals"], inSession: boolean): Part[] => [
   [fmt(total(t.tokens)), "bold"],
   [" tokens", "muted"],
   [" · ", "muted"],
   [String(t.steps)],
   [" steps", "muted"],
-  [" · ", "muted"],
-  [String(t.conversations)],
-  [" conversations", "muted"],
+  ...(inSession ? [] : ([[" · ", "muted"], [String(t.conversations)], [" conversations", "muted"]] as Part[])),
   [" · ", "muted"],
   [String(t.subagents)],
   [" sub-agents", "muted"],
@@ -359,12 +383,13 @@ const cache = (t: Report["totals"]): Part[] => {
 
 /** The page with a report in it. `r` never changes under it: a new report draws a new one. The tables are drawn again when the layout changes (the columns, or the cells of a bar), and then only. */
 function Report(props: { p: () => Palette; r: Report; hidden: boolean; loading: boolean; width: number }) {
+  const inSession = props.r.session !== undefined
   return (
     <>
       <box flexDirection="column">
-        <TitleRow p={props.p} period={props.r.period} />
+        <TitleRow p={props.p} period={props.r.period} inSession={inSession} session={props.r.session} hidden={props.hidden} />
         <Line p={props.p} parts={notes(props.r, props.loading, props.hidden)} />
-        <Line p={props.p} parts={totals(props.r.totals)} />
+        <Line p={props.p} parts={totals(props.r.totals, inSession)} />
         <Line p={props.p} parts={cache(props.r.totals)} />
       </box>
       <box height={1} />
@@ -382,11 +407,11 @@ function Report(props: { p: () => Palette; r: Report; hidden: boolean; loading: 
 }
 
 /** While a report is on its way: the page keeps its title and its switcher, so that it does not collapse on a change of period, and `h` is seen. */
-function Pending(props: { p: () => Palette; period: Period; hidden: boolean }) {
+function Pending(props: { p: () => Palette; period: ReportPeriod; inSession: boolean; hidden: boolean }) {
   return (
     <>
-      <TitleRow p={props.p} period={props.period} />
-      <Line p={props.p} parts={[[`Reading the last ${LONG[props.period]}…`, "muted"], ...(props.hidden ? [[" · names hidden", "muted"] as Part] : [])]} />
+      <TitleRow p={props.p} period={props.period} inSession={props.inSession} />
+      <Line p={props.p} parts={[[PENDING[props.period], "muted"], ...(props.hidden ? [[" · names hidden", "muted"] as Part] : [])]} />
     </>
   )
 }
@@ -396,9 +421,10 @@ const KEYS_REFUSED = "The keys of this page could not be registered: the period,
 const KEYS_AND_ESC_REFUSED = "The keys of this page could not be registered, Esc included. Use the keys of OpenCode to leave it."
 
 /** `back` is where Esc goes: the route the reader came from, kept by the entry of the plugin. */
-export function UsagePage(props: { context: TuiContext; back: () => void }): JSX.Element {
+export function UsagePage(props: { context: TuiContext; back: () => void; sessionId?: string }): JSX.Element {
   const dimensions = useTerminalDimensions()
-  const [period, setPeriod] = createSignal<Period>("7d")
+  const [period, setPeriod] = createSignal<ReportPeriod>("24h")
+  const [inSession, setInSession] = createSignal(Boolean(props.sessionId))
   const [hidden, setHidden] = createSignal(false)
   const [report, setReport] = createSignal<Report | null>(null)
   const [code, setCode] = createSignal<string | null>(null)
@@ -410,24 +436,30 @@ export function UsagePage(props: { context: TuiContext; back: () => void }): JSX
   // Only the latest request may write the page: a slow answer for a period
   // the reader has already left is dropped.
   let request = 0
-  const load = (p: Period) => {
+  const load = (p: ReportPeriod, session: boolean) => {
     const n = ++request
     setLoading(true)
-    lens.report(p).then(
+    lens.report(p, session ? props.sessionId : undefined).then(
       (value) => batch(() => { if (n === request) { setReport(value); setCode(null); setLoading(false) } }),
       (e: unknown) => batch(() => { if (n === request) { setReport(null); setCode(errorCode(e)); setLoading(false) } }),
     )
   }
-  // A new period clears the page first: no old numbers under a new label.
+  // A new period or scope clears the page first: no old numbers under a new label.
   const turn = (dir: 1 | -1) => {
-    const next = nextPeriod(period(), dir)
-    batch(() => { setPeriod(next); setReport(null); setCode(null); load(next) })
+    const session = inSession()
+    const next = nextPeriod(period(), dir, session ? SESSION_PERIODS : PERIODS)
+    batch(() => { setPeriod(next); setReport(null); setCode(null); load(next, session) })
+  }
+  const toggleScope = () => {
+    const nextSession = !inSession()
+    const nextP: ReportPeriod = !nextSession && period() === "all" ? "24h" : period()
+    batch(() => { setInSession(nextSession); setPeriod(nextP); setReport(null); setCode(null); load(nextP, nextSession) })
   }
 
   // `r` does nothing while a report is on its way: each one blocks the server
   // while it runs. The arrows still change the period; the stale answer is dropped.
   const refresh = () => {
-    if (!loading()) load(period())
+    if (!loading()) load(period(), inSession())
   }
 
   // The scroll by key, through the ref. The keymap of the page runs before a
@@ -468,6 +500,9 @@ export function UsagePage(props: { context: TuiContext; back: () => void }): JSX
       commands: [
         { id: "usage-lens.prev", title: "previous period", bind: "left", run: () => turn(-1) },
         { id: "usage-lens.next", title: "next period", bind: "right", run: () => turn(1) },
+        ...(props.sessionId
+          ? [{ id: "usage-lens.scope", title: "switch between this session and all", bind: "s", run: toggleScope }]
+          : []),
         // The braces matter: without them the run answers `false` when it shows the names again, which the keymap reads as a key not taken.
         { id: "usage-lens.hide", title: "hide or show names", bind: "h", run: () => { setHidden((v) => !v) } },
         { id: "usage-lens.refresh", title: "recalculate", bind: "r", run: refresh },
@@ -495,7 +530,7 @@ export function UsagePage(props: { context: TuiContext; back: () => void }): JSX
     }
   }
 
-  onMount(() => load(period()))
+  onMount(() => load(period(), inSession()))
 
   return (
     <box width="100%" height="100%" flexDirection="column">
@@ -506,7 +541,7 @@ export function UsagePage(props: { context: TuiContext; back: () => void }): JSX
           <Show when={code() === null && keysNote()} keyed>
             {(note: string) => <Line p={palette} wrap parts={[[note, "error"]]} />}
           </Show>
-          <Switch fallback={<Pending p={palette} period={period()} hidden={hidden()} />}>
+          <Switch fallback={<Pending p={palette} period={period()} inSession={inSession()} hidden={hidden()} />}>
             {/* The error and nothing else: the keys at the bottom still work. It gives way to the
                 line of the wait while `r` is answered, so that the press is seen. */}
             <Match when={loading() ? null : code()} keyed>
@@ -519,7 +554,7 @@ export function UsagePage(props: { context: TuiContext; back: () => void }): JSX
         </box>
       </scrollbox>
       <box flexShrink={0} paddingLeft={2} paddingRight={2} paddingTop={1}>
-        <text fg={palette().muted}>{HELP}</text>
+        <text fg={palette().muted}>{helpText(Boolean(props.sessionId), inSession())}</text>
       </box>
     </box>
   )

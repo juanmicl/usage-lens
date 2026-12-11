@@ -3,7 +3,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, expect, it } from "vitest"
 import { createFixtureDb } from "./fixture-db"
-import { NOW } from "./rows"
+import { H, NOW, T0 } from "./rows"
 import { BUDGET_MS, ServiceError, createService } from "../src/server/service"
 const dirs: string[] = []
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }) })
@@ -30,6 +30,32 @@ it("answers the summary of the last 24 hours", async () => {
   const s = createService({ env: env(), clock: () => 0, now: () => NOW })
   const r = await s.summary()
   expect(r.period).toBe("24h"); expect(r.to - r.from).toBe(86_400_000); expect(r.generatedAt).toBe(NOW); expect(r.totals.steps).toBe(1)   // only the step of hour 71 falls in the last day
+})
+it("answers a report scoped to a session, asked by root or by child", async () => {
+  const s = createService({ env: env(), clock: () => 0, now: () => NOW })
+  const root = await s.report("7d", "ses_r1")
+  expect(root.session).toEqual({ id: "ses_r1", title: "Root one", project: "alpha", projectId: "p1" })
+  expect(root.totals.steps).toBe(8)                                   // the root and its sub-agent
+  expect(root.totals.conversations).toBe(1)
+  const child = await s.report("7d", "ses_c1")                        // the child climbs to the root
+  expect(child.session?.id).toBe("ses_r1")
+  expect(child.totals.steps).toBe(8)
+})
+it("answers an all-time report of a session from its earliest time", async () => {
+  const s = createService({ env: env(), clock: () => 0, now: () => NOW })
+  const r = await s.report("all", "ses_r1")
+  expect(r.period).toBe("all")
+  expect(r.from).toBe(T0 + H)                                         // ses_r1's timeCreated, the tree's earliest
+  expect(r.to - r.from).toBe(NOW - (T0 + H))
+  expect(r.totals.steps).toBe(8)
+})
+it("falls back to the last 24 hours when all is asked without a session", async () => {
+  const s = createService({ env: env(), clock: () => 0, now: () => NOW })
+  const r = await s.report("all")
+  expect(r.period).toBe("24h")
+  expect(r.to - r.from).toBe(86_400_000)
+  expect(r.totals.steps).toBe(1)
+  expect("session" in r).toBe(false)
 })
 it("refuses the standing cost until week 2", async () => {
   await expect(createService({ env: env(), clock: () => 0, now: () => NOW }).standing()).rejects.toSatisfy((e) => code(e) === "standing_unavailable")

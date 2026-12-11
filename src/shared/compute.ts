@@ -1,6 +1,6 @@
 // The computation: loaded rows in, report out (spec 5, Computation). Pure: no I/O and
 // no clock, the caller passes `now`. Steps arrive already filtered by time.
-import { PERIOD_MS, type Period, type Report, type Share, type SourceRow, type Tokens, type Totals } from "./contract"
+import { PERIOD_MS, type Report, type ReportPeriod, type ReportSession, type Share, type SourceRow, type Tokens, type Totals } from "./contract"
 import { recommend, type RecommendStats } from "./recommend"
 
 export type SessionRow = { id: string; parentId: string | null; projectId: string; agent: string; title: string; timeCreated: number | null; timeUpdated: number | null }
@@ -251,8 +251,17 @@ function conversationStatsOf(rows: Rows, roots: Map<string, string>, stepSession
   return [...acc.values()].map((a) => ({ tokens: a.tokens, spanMs: a.first === Infinity || a.last === -Infinity ? 0 : a.last - a.first }))
 }
 
-export function compute(rows: Rows, period: Period, now: number, options: { sources: boolean }): Report {
-  const from = now - PERIOD_MS[period]
+export function compute(rows: Rows, period: ReportPeriod, now: number, options: { sources: boolean; session?: ReportSession }): Report {
+  // "all" has no lower bound of its own: the report spans from the earliest
+  // time it holds, or starts at now when the rows are empty of times, and
+  // the fixed cost takes every session with a creation time.
+  let from = now
+  if (period === "all") {
+    for (const st of rows.steps) if (st.time < from) from = st.time
+    for (const s of rows.sessions) if (s.timeCreated !== null && s.timeCreated < from) from = s.timeCreated
+  } else {
+    from = now - PERIOD_MS[period]
+  }
   const roots = resolveRoots(rows.sessions)
   const stepSessions = new Set<string>()
   const grand = zeroTokens()
@@ -271,7 +280,7 @@ export function compute(rows: Rows, period: Period, now: number, options: { sour
     if (ctx > 300_000) stepsOver300k += 1
   }
   if (rows.steps.length > 0) meanContext /= rows.steps.length
-  const fixedCost = fixedCostOf(rows, from, now)
+  const fixedCost = fixedCostOf(rows, period === "all" ? -Infinity : from, now)
   // Past the pair bound the attribution is not run: the report answers
   // `{ truncated: true }` — the same answer the service gives when it
   // truncates — and `stats.sources` reads null, so the rules that need
@@ -301,5 +310,6 @@ export function compute(rows: Rows, period: Period, now: number, options: { sour
     sources: options.sources && !bounded ? { truncated: true } : sources,
     fixedCost,
     recommendations,
+    ...(options.session ? { session: options.session } : {}),
   }
 }
