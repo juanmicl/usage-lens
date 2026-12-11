@@ -267,6 +267,17 @@ and observation next to each line:
       date, observation:
 - [ ] On 30 days, "What entered the context" shows figures, not "not
       computed for this period". — date, observation:
+- [ ] "What every request carries" shows its line, its note and its rows with
+      their second line; the names of the files of instructions are visible. —
+      date, observation:
+- [ ] Press `h`: the names of the files become codes, and the section does not
+      go back to "measuring…". — date, observation:
+- [ ] Press `r`: the section says "measuring…" and comes back with new
+      figures. — date, observation:
+- [ ] Change the period: the section is measured again, and nothing of the
+      period before stays in it. — date, observation:
+- [ ] Open the page inside a session: the section is measured on the agents of
+      that conversation. — date, observation:
 - [ ] `h` hides titles and folder names; `h` again shows them. — date,
       observation:
 - [ ] `r` recalculates: "recalculating…" shows, then a new time in the line
