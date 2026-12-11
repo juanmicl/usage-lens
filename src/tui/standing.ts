@@ -9,6 +9,7 @@ import { visibleFile } from "./view"
 export type ContextPart = { label: string; source: string; tokens: number }
 export type ContextUsage = { prompt: { source?: string; system?: ContextPart[]; tools?: ContextPart[] } }
 export type StandingSample = { agent: string; sessionId: string; steps: number }
+export type SkillEntry = { id: string; name: string; description?: string }
 export type StandingName = { label: string; tokens: number }
 export type RowKey = "agent" | "instructions" | "tools" | "skills" | "codemode" | "other"
 export type StandingRow = { key: RowKey; name: string; perRequest: number; inPeriod: number; part: number; names: StandingName[]; count?: number }
@@ -50,8 +51,26 @@ const validUsage = (u: ContextUsage | undefined): u is ContextUsage =>
   && (u.prompt.tools === undefined || Array.isArray(u.prompt.tools))
 const isPart = (p: ContextPart): boolean => !!p && typeof p.label === "string" && typeof p.source === "string"
 
+// One <skill> entry of the catalog costs its id, name and description plus its
+// tags and whitespace; the rest of core/skill-guidance is fixed guidance, kept
+// out of the split so no skill is over-attributed it.
+const SKILL_OVERHEAD_CHARS = 400
+
+/** The share of `sum` that each skill of the catalog takes, by the size of its entry, heaviest first, three at most. */
+function skillSplit(sum: number, skills: readonly SkillEntry[]): { names: StandingName[]; count?: number } {
+  const valid = skills.filter((s) => !!s && ((typeof s.id === "string" && s.id !== "") || (typeof s.name === "string" && s.name !== "")))
+  if (valid.length === 0) return { names: [] }
+  const entries = valid.map((s) => ({ label: s.id || s.name, weight: (s.id?.length ?? 0) + (s.name?.length ?? 0) + (s.description?.length ?? 0) + 60 }))
+  const totalChars = SKILL_OVERHEAD_CHARS + entries.reduce((t, e) => t + e.weight, 0)
+  return {
+    // Array#sort is stable: ties keep the order of the catalog.
+    names: entries.map((e) => ({ label: e.label, tokens: sum * (e.weight / totalChars) })).sort((a, b) => b.tokens - a.tokens).slice(0, 3),
+    count: valid.length,
+  }
+}
+
 /** The standing of the samples: `usages[i]` is the answer of `samples[i]`, or `undefined` when it failed. A sample that answered covers its steps, and its tokens weigh by them. */
-export function standingOf(samples: readonly StandingSample[], usages: readonly (ContextUsage | undefined)[], totalSteps: number): Standing {
+export function standingOf(samples: readonly StandingSample[], usages: readonly (ContextUsage | undefined)[], totalSteps: number, skills: readonly SkillEntry[] = []): Standing {
   const period = new Map<RowKey, number>()
   const byLabel = new Map<RowKey, Map<string, number>>() // per row, the tokens of a label in the period
   let lead: ContextUsage | undefined
@@ -85,8 +104,11 @@ export function standingOf(samples: readonly StandingSample[], usages: readonly 
   const leadTools = (lead?.prompt.tools ?? []).filter(isPart)
   const rows: StandingRow[] = ROW_KEYS.map((key) => {
     const sum = period.get(key) ?? 0
+    const split = key === "skills" && sum > 0 && skills.length > 0 ? skillSplit(sum, skills) : undefined
     const names: StandingName[] =
-      key === "tools"
+      split
+        ? split.names
+        : key === "tools"
         ? leadTools
             .map((p) => ({ label: p.label, tokens: tokensOf(p) }))
             .filter((n) => n.tokens > 0)
@@ -103,7 +125,7 @@ export function standingOf(samples: readonly StandingSample[], usages: readonly 
       inPeriod: sum,
       part: inPeriod > 0 ? sum / inPeriod : 0,
       names,
-      count: key === "tools" ? leadTools.length : undefined,
+      count: key === "tools" ? leadTools.length : split?.count,
     }
   })
     .filter((r) => r.inPeriod > 0)

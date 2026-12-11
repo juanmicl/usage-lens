@@ -149,6 +149,33 @@ describe("the standing cost through the real client", () => {
     expect(await createLens({}).standing(samples.slice(0, 1))).toEqual([undefined])
   })
 })
+describe("lens.skills against the real client", () => {
+  const skillPayload = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } })
+  const catalog = [{ id: "alpha", name: "Alpha", description: "does things", content: "...", path: "/w/alpha", autoinvoke: false }, { id: "beta", name: "Beta" }]
+  it("asks /api/skill, with the directory in the query, and keeps only id, name and description", async () => {
+    const requests: Recorded[] = []
+    const lens = createLens(routingClient(requests, () => skillPayload({ location: { directory: "/w" }, data: catalog })), "/home/u/code/alpha")
+    expect(await lens.skills()).toEqual([{ id: "alpha", name: "Alpha", description: "does things" }, { id: "beta", name: "Beta", description: undefined }])
+    expect(requests).toHaveLength(1)
+    expect(requests[0].method).toBe("GET")
+    expect(requests[0].url).toContain("/api/skill")
+    expect(decodeURIComponent(requests[0].url.split("?")[1] ?? "")).toBe("location[directory]=/home/u/code/alpha")
+  })
+  it("sends no location without a directory, and reads a bare array too", async () => {
+    const requests: Recorded[] = []
+    const lens = createLens(routingClient(requests, () => skillPayload(catalog)))
+    expect(await lens.skills()).toEqual([{ id: "alpha", name: "Alpha", description: "does things" }, { id: "beta", name: "Beta", description: undefined }])
+    expect(decodeURIComponent(requests[0].url)).not.toContain("location")
+  })
+  it("answers an empty list when the call fails, the payload is of another shape, or the client has no skills", async () => {
+    const error = () => new Response(JSON.stringify({ type: "internal" }), { status: 500, headers: { "content-type": "application/json" } })
+    for (const body of [{ data: "no" }, { data: [{ id: 1, name: "x" }, { id: "a" }, null] }, { location: {} }, null]) {
+      expect(await createLens(routingClient([], () => skillPayload(body))).skills()).toEqual([])
+    }
+    expect(await createLens(routingClient([], error)).skills()).toEqual([])
+    expect(await createLens({}).skills()).toEqual([])
+  })
+})
 describe("errorCode", () => {
   it("reads the code from every plausible shape", () => {
     expect(errorCode({ type: "db_not_found", message: "x" })).toBe("db_not_found")

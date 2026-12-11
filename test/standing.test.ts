@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { rowKeyOf, standingDetail, standingHeadline, standingLabel, standingNote, standingOf, standingSamples, type ContextPart, type ContextUsage, type RowKey, type Standing, type StandingSample } from "../src/tui/standing"
+import { rowKeyOf, standingDetail, standingHeadline, standingLabel, standingNote, standingOf, standingSamples, type ContextPart, type ContextUsage, type RowKey, type SkillEntry, type Standing, type StandingSample } from "../src/tui/standing"
 import type { Share } from "../src/shared/contract"
 
 describe("standing", () => {
@@ -108,5 +108,44 @@ describe("standing", () => {
     expect(standingLabel("tools", "shell", true)).toBe("shell")
     expect(standingLabel("codemode", "codemode", true)).toBe("codemode")
     expect(standingLabel("other", "environment", true)).toBe("environment")
+  })
+})
+
+describe("the split of the skills row", () => {
+  const usage = (tokens: number): ContextUsage => ({ prompt: { source: "live", system: [{ label: "skill-guidance", source: "core/skill-guidance", tokens }], tools: [] } })
+  const B: StandingSample = { agent: "build", sessionId: "ses_b", steps: 1 }
+  const skill = (id: string, name: string, description?: string): SkillEntry => ({ id, name, description })
+  const entryOf = (s: Standing, label: string) => s.rows.find((r) => r.key === "skills")!.names.find((n) => n.label === label)!
+
+  it("splits the row by the size of each catalog entry, the heaviest first, three at most", () => {
+    const skills = [skill("alpha", "Alpha", "a".repeat(100)), skill("beta", "Beta", "b".repeat(200)), skill("gamma", "Gam"), skill("delta", "D", "d".repeat(50))]
+    const s = standingOf([B], [usage(400)], 1, skills)
+    const row = s.rows.find((r) => r.key === "skills")!
+    // weights 170, 268, 68, 116 + 400 of fixed preamble = 1022 chars
+    expect(entryOf(s, "beta").tokens).toBeCloseTo(400 * (268 / 1022), 6)
+    expect(entryOf(s, "alpha").tokens).toBeCloseTo(400 * (170 / 1022), 6)
+    expect(entryOf(s, "delta").tokens).toBeCloseTo(400 * (116 / 1022), 6)
+    expect(row.names.map((n) => n.label)).toEqual(["beta", "alpha", "delta"])
+    expect(row.count).toBe(4)
+    // The fixed guidance preamble stays out of the split.
+    expect(row.names.reduce((t, n) => t + n.tokens, 0)).toBeLessThan(row.inPeriod)
+  })
+  it("weighs a skill with no description by its id and name alone, and ties keep the catalog order", () => {
+    const skills = [skill("aa", "X"), skill("bb", "Y")]
+    const row = standingOf([B], [usage(100)], 1, skills).rows.find((r) => r.key === "skills")!
+    expect(row.names.map((n) => n.label)).toEqual(["aa", "bb"])
+    expect(row.names[0].tokens).toBeCloseTo(row.names[1].tokens, 6)
+    expect(row.count).toBe(2)
+  })
+  it("leaves the row alone with no catalog", () => {
+    const row = standingOf([B], [usage(400)], 1).rows.find((r) => r.key === "skills")!
+    expect(row).toMatchObject({ names: [], count: undefined })
+    expect(standingOf([B], [usage(400)], 1, []).rows.find((r) => r.key === "skills")).toMatchObject({ names: [], count: undefined })
+  })
+  it("ignores malformed and empty entries", () => {
+    const junk = [null, undefined, {}, { id: "", name: "" }, { id: "ok", name: "Ok" }] as unknown as SkillEntry[]
+    const row = standingOf([B], [usage(400)], 1, junk).rows.find((r) => r.key === "skills")!
+    expect(row.names.map((n) => n.label)).toEqual(["ok"])
+    expect(row.count).toBe(1)
   })
 })

@@ -314,7 +314,18 @@ function StackedBar(props: { p: () => Palette; rows: Standing["rows"]; width: nu
 }
 
 const standingChildren = (s: Standing, row: StandingRow, hidden: boolean, mark: string): ChildRow[] => {
-  if (row.key === "skills") return []
+  if (row.key === "skills") {
+    // The split shares out the row by the size of each catalog entry, not by a
+    // measure of its own: every figure is an estimate, marked so whatever the
+    // answer of OpenCode said.
+    const items: ChildRow[] = row.names.map((n) => ({
+      name: standingLabel(row.key, n.label, hidden),
+      figures: [`${fmt(s.coveredSteps > 0 ? n.tokens / s.coveredSteps : 0)} ≈`, `${fmt(n.tokens)} ≈`, pct(s.inPeriod > 0 ? n.tokens / s.inPeriod : 0)],
+    }))
+    const extra = (row.count ?? 0) - row.names.length
+    if (extra > 0) items.push({ name: `+${extra} more`, figures: ["", "", ""] })
+    return items
+  }
   if (row.key === "tools") {
     const items: ChildRow[] = row.names.map((n) => ({ name: standingLabel(row.key, n.label, hidden), figures: [`${fmt(n.tokens)}${mark}`, "", ""] }))
     const extra = (row.count ?? 0) - row.names.length
@@ -555,7 +566,7 @@ export function UsagePage(props: { context: TuiContext; back: () => void; sessio
   const measure = (n: number, value: Report) => {
     const samples = standingSamples(value.byAgent)
     if (samples.length === 0) { setStanding(standingOf([], [], value.totals.steps)); return }
-    lens.standing(samples).then((usages) => { if (n === request) setStanding(standingOf(samples, usages, value.totals.steps)) })
+    Promise.all([lens.standing(samples), lens.skills()]).then(([usages, skills]) => { if (n === request) setStanding(standingOf(samples, usages, value.totals.steps, skills)) })
   }
   // A new period or scope clears the page first: no old numbers under a new label.
   const turn = (dir: 1 | -1) => {

@@ -5,12 +5,13 @@
 import type { RpcCallOptions, RpcClient } from "@opencode/client"
 import { rpcDefinition, type Report, type ReportPeriod, type Summary } from "../shared/contract"
 
-import type { ContextUsage, StandingSample } from "./standing"
+import type { ContextUsage, SkillEntry, StandingSample } from "./standing"
 
 export type Lens = {
   report(period: ReportPeriod, sessionId?: string): Promise<Report>
   summary(): Promise<Summary>
   standing(samples: readonly StandingSample[]): Promise<(ContextUsage | undefined)[]>
+  skills(): Promise<SkillEntry[]>
 }
 
 const CODES = new Set([
@@ -72,6 +73,25 @@ export function createLens(client: unknown, directory?: string): Lens {
   return {
     report: (period, sessionId) => call("report", sessionId ? { period, sessionId } : { period }) as Promise<Report>,
     summary: () => call("summary", {}) as Promise<Summary>,
+    skills: async (): Promise<SkillEntry[]> => {
+      try {
+        const skillApi = (client as { skill?: unknown } | null)?.skill as { list?: unknown } | undefined
+        const list = skillApi?.list
+        if (typeof list !== "function") return []
+        // The SDK leaves this endpoint's answer wrapped: it is the raw
+        // { location, data } envelope (an older server answers a bare array).
+        const raw = (await Reflect.apply(list, skillApi, directory ? [{ location: { directory } }] : [])) as unknown
+        const items = Array.isArray(raw) ? raw : Array.isArray((raw as { data?: unknown } | null)?.data) ? (raw as { data: unknown[] }).data : []
+        return items
+          .filter((x): x is { id: string; name: string; description?: string } => {
+            const o = x as { id?: unknown; name?: unknown; description?: unknown } | null
+            return !!o && typeof o.id === "string" && typeof o.name === "string"
+          })
+          .map((x) => ({ id: x.id, name: x.name, description: typeof x.description === "string" ? x.description : undefined }))
+      } catch {
+        return []
+      }
+    },
     standing: async (samples) => {
       // The experimental endpoint of the context is not on the public surface of
       // the client: read it through a cast, as rpc above.
