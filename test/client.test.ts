@@ -19,6 +19,19 @@ function recordingClient(requests: Recorded[], status = 200, payload: unknown = 
   })
 }
 
+/** The real client of OpenCode, over a fetch that records every request and answers by the path of the URL. */
+function routingClient(requests: Recorded[], route: (path: string) => Response) {
+  return OpenCode.make({
+    baseUrl: "http://127.0.0.1:1/",
+    fetch: async (url, init) => {
+      requests.push({ method: init?.method, url: String(url), body: init?.body })
+      return route(new URL(String(url)).pathname)
+    },
+  })
+}
+const usagePayload = (id: string) => new Response(JSON.stringify({ data: { sessionID: id, prompt: { source: "live", system: [{ label: "Agent prompt: build", source: "agent/build", tokens: 25 }], tools: [] } } }), { status: 200, headers: { "content-type": "application/json" } })
+const samples = [{ agent: "build", sessionId: "ses_a", steps: 3 }, { agent: "fixer", sessionId: "ses_b", steps: 1 }]
+
 describe("createLens against the real client", () => {
   it("reaches the server, and carries the directory in the query", async () => {
     const requests: Recorded[] = []
@@ -93,6 +106,47 @@ describe("createLens", () => {
     const api = { report: async () => { calls++; throw { type: "rpc.unavailable", message: "loading" } }, summary: async () => ({}) }
     await expect(createLens({ rpc: () => api }).report("7d")).rejects.toSatisfy((e) => errorCode(e) === "rpc_unavailable")
     expect(calls).toBe(2)
+  })
+})
+describe("the standing cost through the real client", () => {
+  it("asks the usage of the context of each sample, and nothing else", async () => {
+    const requests: Recorded[] = []
+    const lens = createLens(routingClient(requests, (path) => usagePayload(path)))
+    const usages = await lens.standing(samples)
+    expect(requests.map((r) => r.method)).toEqual(["GET", "GET"])
+    expect(requests[0].url).toContain("/api/experimental/session/ses_a/context/usage")
+    expect(requests[1].url).toContain("/api/experimental/session/ses_b/context/usage")
+    for (const r of requests) {
+      const query = decodeURIComponent(r.url.split("?")[1] ?? "")
+      expect(query).toContain("topItems=1")
+      expect(query).not.toContain("includeText")
+    }
+    expect(requests.every((r) => r.body === undefined)).toBe(true)
+    expect(usages[0]?.prompt.system?.[0].tokens).toBe(25)
+  })
+  it("sends no location for this call, with a directory or without", async () => {
+    const requests: Recorded[] = []
+    await createLens(routingClient(requests, (path) => usagePayload(path)), "/home/u/code/alpha").standing(samples.slice(0, 1))
+    expect(decodeURIComponent(requests[0].url)).not.toContain("location")
+  })
+  it("answers undefined for a call that fails", async () => {
+    const lens = createLens(routingClient([], (path) => path.includes("ses_b") ? new Response(JSON.stringify({ type: "not_found", message: "no such session" }), { status: 404, headers: { "content-type": "application/json" } }) : usagePayload("ses_a")))
+    const usages = await lens.standing(samples)
+    expect(usages[0]?.prompt.system).toHaveLength(1)
+    expect(usages[1]).toBeUndefined()
+  })
+  it("answers undefined for an answer of another shape", async () => {
+    const json = (data: unknown) => new Response(JSON.stringify({ data }), { status: 200, headers: { "content-type": "application/json" } })
+    for (const data of [{ prompt: { source: "live" } }, {}, { prompt: { system: "no", tools: [] } }, null]) {
+      const lens = createLens(routingClient([], () => json(data)))
+      expect(await lens.standing(samples.slice(0, 1))).toEqual([undefined])
+    }
+  })
+  it("asks nothing with no sample, and answers undefined with no call to make", async () => {
+    const requests: Recorded[] = []
+    expect(await createLens(routingClient(requests, (path) => usagePayload(path))).standing([])).toEqual([])
+    expect(requests).toHaveLength(0)
+    expect(await createLens({}).standing(samples.slice(0, 1))).toEqual([undefined])
   })
 })
 describe("errorCode", () => {

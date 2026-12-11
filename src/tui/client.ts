@@ -5,7 +5,13 @@
 import type { RpcCallOptions, RpcClient } from "@opencode/client"
 import { rpcDefinition, type Report, type ReportPeriod, type Summary } from "../shared/contract"
 
-export type Lens = { report(period: ReportPeriod, sessionId?: string): Promise<Report>; summary(): Promise<Summary> }
+import type { ContextUsage, StandingSample } from "./standing"
+
+export type Lens = {
+  report(period: ReportPeriod, sessionId?: string): Promise<Report>
+  summary(): Promise<Summary>
+  standing(samples: readonly StandingSample[]): Promise<(ContextUsage | undefined)[]>
+}
 
 const CODES = new Set([
   "db_not_found",
@@ -34,6 +40,13 @@ const RETRY_MS = 300
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const isUnavailable = (e: unknown) => (e as { type?: unknown } | null)?.type === "rpc.unavailable"
 
+// An answer the host did not give in the shape promised reads as no answer: one
+// malformed sample must not crash the page nor lie about who was measured.
+const isUsage = (u: unknown): u is ContextUsage =>
+  !!u && typeof u === "object" && typeof (u as ContextUsage).prompt === "object" && (u as ContextUsage).prompt !== null
+  && Array.isArray((u as ContextUsage).prompt.system)
+  && Array.isArray((u as ContextUsage).prompt.tools)
+
 export function createLens(client: unknown, directory?: string): Lens {
   const invoke = async (method: "report" | "summary", input: object): Promise<unknown> => {
     const rpc = (client as { rpc?: unknown } | null)?.rpc
@@ -59,5 +72,26 @@ export function createLens(client: unknown, directory?: string): Lens {
   return {
     report: (period, sessionId) => call("report", sessionId ? { period, sessionId } : { period }) as Promise<Report>,
     summary: () => call("summary", {}) as Promise<Summary>,
+    standing: async (samples) => {
+      // The experimental endpoint of the context is not on the public surface of
+      // the client: read it through a cast, as rpc above.
+      const session = (client as { experimental?: { session?: unknown } | null } | null)?.experimental?.session as
+        | { contextUsage?: (this: unknown, input: { sessionID: string; topItems: number }) => Promise<unknown> }
+        | undefined
+      const { contextUsage } = session ?? {}
+      if (typeof contextUsage !== "function") return samples.map(() => undefined)
+      return Promise.all(
+        samples.map(async (sample) => {
+          try {
+            // No options: this call takes no location. The SDK unwraps the { data }
+            // envelope of the answer itself.
+            const usage = await Reflect.apply(contextUsage, session, [{ sessionID: sample.sessionId, topItems: 1 }])
+            return isUsage(usage) ? usage : undefined
+          } catch {
+            return undefined
+          }
+        }),
+      )
+    },
   }
 }
