@@ -38,6 +38,13 @@ export function visibleProject(name: string, id: string, hidden: boolean): strin
   return hidden ? hiddenName("project", id) : name
 }
 
+/** A file path as shown: under `hidden` a stable code, else its last two segments ("/home/u/code/alpha/AGENTS.md" -> "alpha/AGENTS.md"). */
+export function visibleFile(path: string, hidden: boolean): string {
+  if (hidden) return hiddenName("file", path)
+  const cut = path.lastIndexOf("/")
+  return cut < 0 ? path : path.slice(path.lastIndexOf("/", cut - 1) + 1)
+}
+
 const ERROR_TEXT: Record<string, string> = {
   db_not_found: "The OpenCode database was not found. Set OPENCODE_DB if it lives elsewhere.",
   db_schema_changed: "OpenCode changed its database and usage-lens has not caught up.",

@@ -1,0 +1,124 @@
+// The standing cost of a request: what every request of an agent carries before
+// it does anything, measured on the context answers of OpenCode. Pure: no
+// drawing, no SDK.
+
+import type { Share } from "../shared/contract"
+import { fmt, pct } from "../shared/format"
+import { visibleFile } from "./view"
+
+export type ContextPart = { label: string; source: string; tokens: number }
+export type ContextUsage = { prompt: { source?: string; system?: ContextPart[]; tools?: ContextPart[] } }
+export type StandingSample = { agent: string; sessionId: string; steps: number }
+export type StandingName = { label: string; tokens: number }
+export type RowKey = "agent" | "instructions" | "tools" | "skills" | "codemode" | "other"
+export type StandingRow = { key: RowKey; name: string; perRequest: number; inPeriod: number; part: number; names: StandingName[]; count?: number }
+export type Standing = { rows: StandingRow[]; perRequest: number; inPeriod: number; agents: number; coveredSteps: number; totalSteps: number; estimated: boolean }
+
+export const STANDING_LIMIT = 6
+
+// The rows in their own order, for the ties of the sort by weight.
+const ROW_KEYS: RowKey[] = ["agent", "instructions", "tools", "skills", "codemode", "other"]
+const ROW_NAMES: Record<RowKey, string> = { agent: "Agent prompt", instructions: "Instructions", tools: "Tools", skills: "Skills list", codemode: "Code Mode and MCP", other: "Other" }
+
+/** The samples the page measures on: the agents with the most steps, six at most, in that order. */
+export function standingSamples(byAgent: Share[]): StandingSample[] {
+  return (
+    [...byAgent]
+      .filter((r) => r.steps > 0)
+      // Array#sort is stable: equals keep the order of byAgent
+      .sort((a, b) => b.steps - a.steps)
+      .slice(0, STANDING_LIMIT)
+      .map((r) => ({ agent: r.key, sessionId: r.sample, steps: r.steps }))
+  )
+}
+
+/** The row a source of the context belongs to: a prompt of the agent, the instructions, a tool, the skills, Code Mode, or other. */
+export function rowKeyOf(source: string): RowKey {
+  if (source.startsWith("agent/")) return "agent"
+  if (source === "core/instructions") return "instructions"
+  if (source === "core/skill-guidance") return "skills"
+  return source === "core/codemode" || source === "core/mcp-guidance" ? "codemode" : "other"
+}
+
+// A token count that is not a finite number of 0 or more reads as none.
+const tokensOf = (p: ContextPart): number => (Number.isFinite(p.tokens) && p.tokens >= 0 ? p.tokens : 0)
+
+/** The standing of the samples: `usages[i]` is the answer of `samples[i]`, or `undefined` when it failed. A sample that answered covers its steps, and its tokens weigh by them. */
+export function standingOf(samples: readonly StandingSample[], usages: readonly (ContextUsage | undefined)[], totalSteps: number): Standing {
+  const period = new Map<RowKey, number>()
+  const byLabel = new Map<RowKey, Map<string, number>>() // per row, the tokens of a label in the period
+  let lead: ContextUsage | undefined
+  let agents = 0
+  let coveredSteps = 0
+  let estimated = false
+  for (let i = 0; i < samples.length; i++) {
+    const u = usages[i]
+    if (!u) continue
+    const steps = samples[i].steps
+    agents++
+    coveredSteps += steps
+    if (u.prompt.source !== "live") estimated = true // absent counts as other
+    lead ??= u
+    for (const p of u.prompt.system ?? []) {
+      const key = rowKeyOf(p.source)
+      const tokens = tokensOf(p) * steps
+      period.set(key, (period.get(key) ?? 0) + tokens)
+      // The names of `tools` and `skills` come from elsewhere: the tools of the lead sample, and none at all.
+      if (key !== "tools" && key !== "skills" && tokens > 0) {
+        const names = byLabel.get(key) ?? new Map<string, number>()
+        names.set(p.label, (names.get(p.label) ?? 0) + tokens)
+        byLabel.set(key, names)
+      }
+    }
+    const tools = (u.prompt.tools ?? []).reduce((sum, p) => sum + tokensOf(p), 0)
+    period.set("tools", (period.get("tools") ?? 0) + tools * steps)
+  }
+  const inPeriod = [...period.values()].reduce((sum, n) => sum + n, 0)
+  const rows: StandingRow[] = ROW_KEYS.map((key) => {
+    const sum = period.get(key) ?? 0
+    const names: StandingName[] =
+      key === "tools"
+        ? (lead?.prompt.tools ?? [])
+            .map((p) => ({ label: p.label, tokens: tokensOf(p) }))
+            .filter((n) => n.tokens > 0)
+            .sort((a, b) => b.tokens - a.tokens)
+            .slice(0, 3)
+        : [...(byLabel.get(key) ?? new Map<string, number>())] // a Map keeps its order: ties stay as they came
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 3)
+            .map(([label, tokens]) => ({ label, tokens }))
+    return {
+      key,
+      name: ROW_NAMES[key],
+      perRequest: coveredSteps > 0 ? sum / coveredSteps : 0,
+      inPeriod: sum,
+      part: inPeriod > 0 ? sum / inPeriod : 0,
+      names,
+      count: key === "tools" ? (lead?.prompt.tools ?? []).length : undefined,
+    }
+  })
+    .filter((r) => r.inPeriod > 0)
+    .sort((a, b) => b.inPeriod - a.inPeriod || ROW_KEYS.indexOf(a.key) - ROW_KEYS.indexOf(b.key))
+  return { rows, perRequest: coveredSteps > 0 ? inPeriod / coveredSteps : 0, inPeriod, agents, coveredSteps, totalSteps, estimated }
+}
+
+/** The line above the table: the cost of a request and of the period, with a mark when OpenCode estimated the counts. */
+export function standingHeadline(s: Standing): string {
+  return `${fmt(s.perRequest)} tokens in every request · ${fmt(s.inPeriod)} in the period${s.estimated ? " ≈" : ""}`
+}
+
+/** The line under the headline: on whom it was measured, and how much of the period that covers. */
+export function standingNote(s: Standing): string {
+  return `Measured on ${s.agents} agent${s.agents === 1 ? "" : "s"}, ${pct(s.totalSteps > 0 ? s.coveredSteps / s.totalSteps : 0)} of the steps, as the context stands now.`
+}
+
+/** The second line of a row: its names with their tokens, or for the tools their count and the heaviest ones. */
+export function standingDetail(row: StandingRow, hidden: boolean): string {
+  if (row.key === "skills") return ""
+  const shown = (label: string) =>
+    row.key === "agent" ? label.replace(/^Agent prompt: /, "") : row.key === "instructions" ? visibleFile(label, hidden) : label
+  const names = row.names.map((n) => `${shown(n.label)} ${fmt(n.tokens)}`)
+  if (row.key !== "tools") return names.join(" · ")
+  const head = `${row.count ?? 0} tool${row.count === 1 ? "" : "s"}`
+  return names.length > 0 ? `${head} · heaviest ${names.join(", ")}` : head
+}

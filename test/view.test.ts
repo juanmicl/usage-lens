@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { HELP, barText, colorIndex, cutEnd, errorText, formatRange, helpText, layoutFor, nextPeriod, shadeOf, visibleProject, visibleTitle, widgetText } from "../src/tui/view"
+import { HELP, barText, colorIndex, cutEnd, errorText, formatRange, helpText, layoutFor, nextPeriod, shadeOf, visibleFile, visibleProject, visibleTitle, widgetText } from "../src/tui/view"
 import { SESSION_PERIODS, type Summary } from "../src/shared/contract"
 describe("view", () => {
   it("walks the periods in a circle", () => {
@@ -15,6 +15,11 @@ describe("view", () => {
     expect(visibleTitle("Root one", "ses_r1", true)).toMatch(/^conv #[0-9a-f]{6}$/)
     expect(visibleProject("sample-app", "p1", false)).toBe("sample-app")
     expect(visibleProject("sample-app", "p1", true)).toMatch(/^project #[0-9a-f]{6}$/)
+  })
+  it("shows the last two segments of a file, or its code", () => {
+    expect(visibleFile("/home/u/code/alpha/AGENTS.md", false)).toBe("alpha/AGENTS.md")
+    expect(visibleFile("CLAUDE.md", false)).toBe("CLAUDE.md")
+    expect(visibleFile("/home/u/code/alpha/AGENTS.md", true)).toMatch(/^file #[0-9a-f]{6}$/)
   })
   it("explains every error", () => {
     expect(errorText("db_not_found")).toBe("The OpenCode database was not found. Set OPENCODE_DB if it lives elsewhere.")
