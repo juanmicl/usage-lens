@@ -1,13 +1,28 @@
 {
   "name": "opencode-usage-lens",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A /usage-lens page for OpenCode: which agent, conversation and source spends the tokens, and what to do about it.",
   "type": "module",
   "license": "MIT",
-  "repository": { "type": "git", "url": "git+https://github.com/juanmicl/usage-lens.git" },
-  "keywords": ["opencode", "opencode-plugin", "usage", "tokens"],
-  "exports": { ".": "./dist/server.js", "./tui": "./dist/tui.js" },
-  "files": ["dist", "README.md", "LICENSE"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/juanmicl/usage-lens.git"
+  },
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "usage",
+    "tokens"
+  ],
+  "exports": {
+    ".": "./dist/server.js",
+    "./tui": "./dist/tui.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "build": "node build.mjs",
     "prepare": "npm run build",
@@ -15,11 +30,26 @@
     "test": "vitest run",
     "prepublishOnly": "npm run check && npm test && npm run build"
   },
-  "peerDependencies": { "@opentui/core": ">=0.8.0", "@opentui/solid": ">=0.8.0", "solid-js": ">=1.9.0" },
+  "peerDependencies": {
+    "@opentui/core": ">=0.8.0",
+    "@opentui/solid": ">=0.8.0",
+    "solid-js": ">=1.9.0"
+  },
   "devDependencies": {
-    "@babel/core": "7.29.7", "@babel/preset-typescript": "7.27.1",
-    "@opencode/client": "2.5.0", "@opencode/plugin": "2.5.0", "@opencode/schema": "2.5.0",
-    "@opentui/core": "0.9.17", "@opentui/solid": "0.9.17", "@opencode/theme": "2.5.0",
-    "@types/node": "24", "babel-preset-solid": "1.9.16", "esbuild": "0.28.2", "solid-js": "1.9.20", "typescript": "5", "vite": "7.3.8", "vitest": "5.1.2"
+    "@babel/core": "7.29.7",
+    "@babel/preset-typescript": "7.27.1",
+    "@opencode/client": "2.5.0",
+    "@opencode/plugin": "2.5.0",
+    "@opencode/schema": "2.5.0",
+    "@opentui/core": "0.9.17",
+    "@opentui/solid": "0.9.17",
+    "@opencode/theme": "2.5.0",
+    "@types/node": "24",
+    "babel-preset-solid": "1.9.16",
+    "esbuild": "0.28.2",
+    "solid-js": "1.9.20",
+    "typescript": "5",
+    "vite": "7.3.8",
+    "vitest": "5.1.2"
   }
 }
