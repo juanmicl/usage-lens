@@ -43,7 +43,6 @@ const ERROR_TEXT: Record<string, string> = {
   db_schema_changed: "OpenCode changed its database and usage-lens has not caught up.",
   too_slow: "The report took too long. Try a shorter period.",
   rpc_unavailable: "This terminal cannot reach the server plugin.",
-  standing_unavailable: "The standing cost arrives in week 2.",
 }
 
 export function errorText(code: string): string {

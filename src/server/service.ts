@@ -3,7 +3,7 @@
 // inside a time budget. Every failure the user can act on is a ServiceError with one code
 // of the contract; a database that cannot be opened or read answers
 // db_schema_changed, like one that misses a column.
-import { PERIOD_MS, type ErrorCode, type Report, type ReportPeriod, type Standing, type Summary } from "../shared/contract"
+import { PERIOD_MS, type ErrorCode, type Report, type ReportPeriod, type Summary } from "../shared/contract"
 import { compute } from "../shared/compute"
 import { checkSchema, resolveDbPath } from "./db"
 import { openReadonly, type Db } from "./driver"
@@ -24,13 +24,12 @@ export class ServiceError extends Error {
   }
 }
 
-// The three answers behind the RPC methods: the full report of a period
-// (scoped to one conversation with a `sessionId`), the 24-hour summary for
-// the badge, and the standing cost of week 2.
+// The two answers behind the RPC methods: the full report of a period
+// (scoped to one conversation with a `sessionId`) and the 24-hour summary
+// for the badge.
 export type Service = {
   report(period: ReportPeriod, sessionId?: string): Promise<Report>
   summary(): Promise<Summary>
-  standing(): Promise<Standing>
 }
 
 // The seams of `createService`: `env` replaces process.env (tests pass a
@@ -51,9 +50,9 @@ const SOURCE_RULES = new Set(["shell-output", "subagent-reports", "unused-skill"
 // first call, and stays open for the life of the process: `resolveDbPath`
 // finding nothing is db_not_found and a database that cannot be opened or
 // read, or that misses a column, is db_schema_changed — always as
-// ServiceError. `standing` always answers standing_unavailable; a report
-// that cannot finish inside the budget answers too_slow when its items were
-// skipped too, and marks the sources not computed otherwise.
+// ServiceError. A report that cannot finish inside the budget answers
+// too_slow when its items were skipped too, and marks the sources not
+// computed otherwise.
 export function createService(deps: ServiceDeps = {}): Service {
   const clock = deps.clock ?? (() => performance.now())
   // detached, performance.now throws on Node 20 and later
@@ -125,10 +124,6 @@ export function createService(deps: ServiceDeps = {}): Service {
     summary: async () => {
       const r = await answer("24h", undefined, false)
       return { period: "24h", from: r.from, to: r.to, generatedAt: r.generatedAt, totals: r.totals }
-    },
-    // Not built until week 2: it always fails with its own code.
-    standing: async () => {
-      throw new ServiceError("standing_unavailable", "The standing cost arrives in week 2")
     },
   }
 }

@@ -11,7 +11,6 @@ const CODES = new Set([
   "db_not_found",
   "db_schema_changed",
   "too_slow",
-  "standing_unavailable",
   "rpc_unavailable",
 ])
 

@@ -57,9 +57,6 @@ it("falls back to the last 24 hours when all is asked without a session", async 
   expect(r.totals.steps).toBe(1)
   expect("session" in r).toBe(false)
 })
-it("refuses the standing cost until week 2", async () => {
-  await expect(createService({ env: env(), clock: () => 0, now: () => NOW }).standing()).rejects.toSatisfy((e) => code(e) === "standing_unavailable")
-})
 it("fails clearly without a database", async () => {
   await expect(createService({ env: { OPENCODE_DB: "/nonexistent/opencode.db" }, clock: () => 0, now: () => NOW }).report("7d")).rejects.toSatisfy((e) => code(e) === "db_not_found")
 })

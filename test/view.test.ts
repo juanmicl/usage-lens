@@ -21,7 +21,6 @@ describe("view", () => {
     expect(errorText("db_schema_changed")).toBe("OpenCode changed its database and usage-lens has not caught up.")
     expect(errorText("too_slow")).toBe("The report took too long. Try a shorter period.")
     expect(errorText("rpc_unavailable")).toBe("This terminal cannot reach the server plugin.")
-    expect(errorText("standing_unavailable")).toBe("The standing cost arrives in week 2.")
     expect(errorText("whatever")).toBe("Something went wrong.")
     expect(errorText("constructor")).toBe("Something went wrong.")   // an inherited member is not a code
   })

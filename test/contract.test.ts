@@ -13,10 +13,9 @@ it("declares the four session periods, with the three global ones inside", () =>
 it("declares the RPC definition", () => {
   expect(RPC_ID).toBe("usage-lens")
   expect(rpcDefinition.id).toBe("usage-lens")
-  expect(Object.keys(rpcDefinition.methods)).toEqual(["report", "summary", "standing"])
+  expect(Object.keys(rpcDefinition.methods)).toEqual(["report", "summary"])
   expect(rpcDefinition.methods.report.errors).toHaveProperty("db_not_found")
   expect(rpcDefinition.methods.report.errors).toHaveProperty("too_slow")
-  expect(rpcDefinition.methods.standing.errors).toHaveProperty("standing_unavailable")
   expect(rpcDefinition.methods.report.input).toMatchObject({ type: "object", required: ["period"] })
   expect(rpcDefinition.methods.report.input).toMatchObject({
     properties: { period: { type: "string", enum: ["24h", "7d", "30d", "all"] }, sessionId: { type: "string" } },

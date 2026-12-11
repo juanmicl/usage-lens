@@ -22,10 +22,8 @@ it("answers db_not_found from the report handler without a database", async () =
   expect(errors).toEqual([{ code: "db_not_found", message: "OpenCode database not found: set OPENCODE_DB", data: {} }])
 })
 
-it("answers standing_unavailable from the standing handler", async () => {
-  errors.length = 0
-  await handlers.standing(undefined, context)
-  expect(errors).toEqual([{ code: "standing_unavailable", message: "The standing cost arrives in week 2", data: {} }])
+it("registers report and summary, and no other method", () => {
+  expect(Object.keys(handlers).sort()).toEqual(["report", "summary"])
 })
 
 it("passes the period and the session id through to the report", async () => {
