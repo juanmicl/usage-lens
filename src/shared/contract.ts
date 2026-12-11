@@ -35,6 +35,7 @@ export type Share = {
   steps: number
   tokens: Tokens
   share: number // share of all tokens
+  sample: string // the session of the key with the most steps; the smallest id between equals
 }
 
 export type Rule =

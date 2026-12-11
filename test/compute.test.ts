@@ -22,6 +22,15 @@ describe("compute: totals and shares", () => {
     expect(r.byModel.map((m) => [m.key, m.sessions, m.steps, sum(m.tokens)])).toEqual([
       ["glm-5.4#max", 1, 6, 14_620], ["old#max", 1, 1, 9_000], ["glm-5.3-flash", 2, 5, 3_520]])
   })
+  it("names, on each row, the session of the key with the most steps", () => {
+    expect(r.byAgent.map((a) => [a.key, a.sample])).toEqual([["orchestrator", "ses_r1"], ["old-agent", "ses_old"], ["fixer", "ses_c1"]])
+    expect(r.byModel.map((a) => a.sample)).toEqual(["ses_r1", "ses_old", "ses_r2"])
+  })
+  it("takes the smallest id between two sessions of a key with the same steps", () => {
+    const rows = fixtureRows()
+    rows.steps = [step("ses_b", 1, "x", 10, 0, M.main), step("ses_b", 2, "x", 10, 0, M.main), step("ses_a", 3, "x", 10, 0, M.main), step("ses_a", 4, "x", 10, 0, M.main)]
+    expect(compute(rows, "7d", NOW, { sources: false }).byAgent[0].sample).toBe("ses_a")
+  })
 })
 describe("compute: conversations and fixed cost", () => {
   const r = compute(fixtureRows(), "7d", NOW, { sources: false })

@@ -75,17 +75,21 @@ function totalsOf(rows: Rows, now: number, roots: Map<string, string>, stepSessi
 // One share table (by agent or by model): distinct sessions and step and
 // token sums per key, largest first.
 function shareTable(steps: StepRow[], keyOf: (st: StepRow) => string, periodTokens: number): Share[] {
-  const acc = new Map<string, { sessions: Set<string>; steps: number; tokens: Tokens }>()
+  const acc = new Map<string, { sessions: Map<string, number>; steps: number; tokens: Tokens }>()
   for (const st of steps) {
     const key = keyOf(st)
-    const a = acc.get(key) ?? { sessions: new Set<string>(), steps: 0, tokens: zeroTokens() }
-    a.sessions.add(st.sessionId)
+    const a = acc.get(key) ?? { sessions: new Map<string, number>(), steps: 0, tokens: zeroTokens() }
+    a.sessions.set(st.sessionId, (a.sessions.get(st.sessionId) ?? 0) + 1)
     a.steps += 1
     addTokens(a.tokens, st.tokens)
     acc.set(key, a)
   }
   return [...acc.entries()]
-    .map(([key, a]): Share => ({ key, sessions: a.sessions.size, steps: a.steps, tokens: a.tokens, share: shareOf(a.tokens, periodTokens) }))
+    .map(([key, a]): Share => {
+      let sample = "", best = 0
+      for (const [id, n] of a.sessions) if (n > best || (n === best && id < sample)) { sample = id; best = n }
+      return { key, sample, sessions: a.sessions.size, steps: a.steps, tokens: a.tokens, share: shareOf(a.tokens, periodTokens) }
+    })
     .sort((a, b) => sumTokens(b.tokens) - sumTokens(a.tokens))
 }
 
