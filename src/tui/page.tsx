@@ -11,6 +11,7 @@ import { Index, Match, Show, Switch, batch, createMemo, createSignal, onMount, t
 import { PERIODS, SESSION_PERIODS, type Recommendation, type Report, type ReportPeriod, type ReportSession, type Share, type Tokens } from "../shared/contract"
 import { fmt, pct } from "../shared/format"
 import { createLens, errorCode } from "./client"
+import { standingDetail, standingHeadline, standingNote, standingOf, standingSamples, type Standing } from "./standing"
 import { barText, colorIndex, cutEnd, errorText, formatRange, helpText, layoutFor, nextPeriod, shadeOf, visibleProject, visibleTitle, type Layout } from "./view"
 
 type TuiContext = Plugin.Context
@@ -108,8 +109,8 @@ function Section(props: { p: () => Palette; title: string; children: JSX.Element
   )
 }
 
-// One row of a table: a name, its figures, and the part of the whole that its bar shows (0 to 1).
-type Row = { name: string; figures: string[]; part?: number }
+// One row of a table: a name, its figures, the part of the whole that its bar shows (0 to 1), and an optional second line.
+type Row = { name: string; figures: string[]; part?: number; detail?: string }
 
 // The width of each column of figures of a table: its heading, or its widest cell. The name takes what they leave.
 const widths = (head: string[], rows: Row[]) => head.slice(1).map((h, i) => Math.max(h.length, ...rows.map((row) => row.figures[i].length)))
@@ -163,12 +164,12 @@ function Table(props: { p: () => Palette; head: string[]; rows: Row[]; empty: st
   if (props.rows.length === 0) return <Line p={props.p} parts={[[props.empty, "muted"]]} />
   const w = props.w ?? widths(props.head, props.rows)
   const cells = props.cells ?? 0
-  const row = (name: string, figures: string[], part: number | undefined, tone: "muted" | "base") => {
+  const row = (name: string, figures: string[], part: number | undefined, tone: "muted" | "base", detail?: string) => {
     const color = () => colorOf(props.p(), name)
     // The bar before the figure at `bar`, or at the end of the row when `bar` is past the last one. The heading row leaves the place blank.
     const slot = () => (tone === "base" ? <Bar p={props.p} part={part ?? 0} color={color} cells={cells} /> : <text flexShrink={0} fg={props.p().muted}>{" ".repeat(cells)}</text>)
     const wanted = (i: number) => props.bar === i && cells > 0
-    return (
+    const line = (
       <box flexDirection="row" columnGap={props.gap ?? 2}>
         <Fit text={name} fg={() => (tone === "base" ? color() : styleOf(props.p(), tone).fg)} />
         {figures.map((cell, i) => (
@@ -180,11 +181,20 @@ function Table(props: { p: () => Palette; head: string[]; rows: Row[]; empty: st
         {props.bar !== undefined && wanted(figures.length) ? slot() : null}
       </box>
     )
+    if (!detail) return line
+    return (
+      <box flexDirection="column">
+        {line}
+        <box flexDirection="row" paddingLeft={2}>
+          <Fit text={detail} fg={() => props.p().muted} />
+        </box>
+      </box>
+    )
   }
   return (
     <box flexDirection="column">
       {row(props.head[0], props.head.slice(1), undefined, "muted")}
-      {props.rows.map((r) => row(r.name, r.figures, r.part, "base"))}
+      {props.rows.map((r) => row(r.name, r.figures, r.part, "base", r.detail))}
     </box>
   )
 }
@@ -271,6 +281,39 @@ function Sources(props: { p: () => Palette; r: Report; cells: number }) {
   )
 }
 
+const STANDING_HEAD = ["what every request carries", "per request", "in the period"]
+
+/** What every request carries, measured by OpenCode on one session per agent: `null` while it is measured. */
+function StandingSection(props: { p: () => Palette; s: Standing | null; hidden: boolean; cells: number }) {
+  const rows = (): Row[] => {
+    const mark = props.s?.estimated ? " ≈" : ""
+    return (props.s?.rows ?? []).map((row) => ({
+      name: row.name,
+      figures: [`${fmt(row.perRequest)}${mark}`, `${fmt(row.inPeriod)}${mark}`],
+      part: row.part,
+      detail: standingDetail(row, props.hidden) || undefined,
+    }))
+  }
+  return (
+    <Section p={props.p} title="What every request carries">
+      {props.s === null ? (
+        <Line p={props.p} parts={[["measuring…", "muted"]]} />
+      ) : props.s.rows.length === 0 ? (
+        <Line p={props.p} parts={[[props.s.totalSteps === 0 ? "No steps in this period." : "Not available on this version of OpenCode.", "muted"]]} />
+      ) : (
+        <>
+          <Line p={props.p} wrap parts={[[standingHeadline(props.s)]]} />
+          <Line p={props.p} wrap parts={[[standingNote(props.s), "muted"]]} />
+          {/* Drawn again when `h` is pressed, for the second line names the files: six rows are cheaper to draw again than to measure again. */}
+          <Show when={props.hidden ? "hidden" : "shown"} keyed>
+            {() => <Table p={props.p} head={STANDING_HEAD} rows={rows()} bar={2} cells={props.cells} empty="" />}
+          </Show>
+        </>
+      )}
+    </Section>
+  )
+}
+
 function FixedCost(props: { p: () => Palette; r: Report }) {
   return (
     <Section p={props.p} title="Cost to start a session">
@@ -310,7 +353,7 @@ function Advice(props: { p: () => Palette; list: Recommendation[] }) {
 }
 
 /** Every section in one column, in the order of the page. Stacked, the two tables of shares share the width of their columns. */
-function OneColumn(props: { p: () => Palette; r: Report; hidden: boolean; cells: number }) {
+function OneColumn(props: { p: () => Palette; r: Report; standing: Standing | null; hidden: boolean; cells: number }) {
   const shareW = widths(SHARE_HEAD, [...props.r.byAgent, ...props.r.byModel].map(shareRow))
   return (
     <box flexDirection="column" rowGap={1}>
@@ -318,14 +361,15 @@ function OneColumn(props: { p: () => Palette; r: Report; hidden: boolean; cells:
       <Shares p={props.p} title="Tokens by model" rows={props.r.byModel} w={shareW} cells={props.cells} />
       {props.r.session === undefined ? <Conversations p={props.p} r={props.r} hidden={props.hidden} /> : null}
       <Sources p={props.p} r={props.r} cells={props.cells} />
+      <StandingSection p={props.p} s={props.standing} hidden={props.hidden} cells={props.cells} />
       <FixedCost p={props.p} r={props.r} />
       <Advice p={props.p} list={props.r.recommendations} />
     </box>
   )
 }
 
-/** The sections in two columns: agent, conversations and cost on the left; model, sources and advice on the right, a bar between. */
-function TwoColumns(props: { p: () => Palette; r: Report; hidden: boolean; cells: number }) {
+/** The sections in two columns: agent, conversations and cost on the left; model, sources, standing and advice on the right, a bar between. */
+function TwoColumns(props: { p: () => Palette; r: Report; standing: Standing | null; hidden: boolean; cells: number }) {
   const column = (children: JSX.Element) => (
     <box flexDirection="column" flexGrow={1} flexBasis={0} minWidth={0} rowGap={1}>{children}</box>
   )
@@ -344,6 +388,7 @@ function TwoColumns(props: { p: () => Palette; r: Report; hidden: boolean; cells
         <>
           <Shares p={props.p} title="Tokens by model" rows={props.r.byModel} gap={1} cells={props.cells} />
           <Sources p={props.p} r={props.r} cells={props.cells} />
+          <StandingSection p={props.p} s={props.standing} hidden={props.hidden} cells={props.cells} />
           <Advice p={props.p} list={props.r.recommendations} />
         </>,
       )}
@@ -382,7 +427,7 @@ const cache = (t: Report["totals"]): Part[] => {
 }
 
 /** The page with a report in it. `r` never changes under it: a new report draws a new one. The tables are drawn again when the layout changes (the columns, or the cells of a bar), and then only. */
-function Report(props: { p: () => Palette; r: Report; hidden: boolean; loading: boolean; width: number }) {
+function Report(props: { p: () => Palette; r: Report; standing: Standing | null; hidden: boolean; loading: boolean; width: number }) {
   const inSession = props.r.session !== undefined
   return (
     <>
@@ -396,9 +441,9 @@ function Report(props: { p: () => Palette; r: Report; hidden: boolean; loading: 
       <Show when={layoutFor(props.width)} keyed>
         {(layout: Layout) =>
           layout.columns === 2 ? (
-            <TwoColumns p={props.p} r={props.r} hidden={props.hidden} cells={layout.cells} />
+            <TwoColumns p={props.p} r={props.r} standing={props.standing} hidden={props.hidden} cells={layout.cells} />
           ) : (
-            <OneColumn p={props.p} r={props.r} hidden={props.hidden} cells={layout.cells} />
+            <OneColumn p={props.p} r={props.r} standing={props.standing} hidden={props.hidden} cells={layout.cells} />
           )
         }
       </Show>
@@ -427,6 +472,7 @@ export function UsagePage(props: { context: TuiContext; back: () => void; sessio
   const [inSession, setInSession] = createSignal(Boolean(props.sessionId))
   const [hidden, setHidden] = createSignal(false)
   const [report, setReport] = createSignal<Report | null>(null)
+  const [standing, setStanding] = createSignal<Standing | null>(null)
   const [code, setCode] = createSignal<string | null>(null)
   const [loading, setLoading] = createSignal(false)
   const lens = createLens(props.context.client, props.context.location?.directory)
@@ -440,9 +486,15 @@ export function UsagePage(props: { context: TuiContext; back: () => void; sessio
     const n = ++request
     setLoading(true)
     lens.report(p, session ? props.sessionId : undefined).then(
-      (value) => batch(() => { if (n === request) { setReport(value); setCode(null); setLoading(false) } }),
-      (e: unknown) => batch(() => { if (n === request) { setReport(null); setCode(errorCode(e)); setLoading(false) } }),
+      (value) => batch(() => { if (n === request) { setReport(value); setCode(null); setLoading(false); setStanding(null); measure(n, value) } }),
+      (e: unknown) => batch(() => { if (n === request) { setReport(null); setCode(errorCode(e)); setLoading(false); setStanding(null) } }),
     )
+  }
+  // The standing cost is measured once the report is drawn: the page never waits for it.
+  const measure = (n: number, value: Report) => {
+    const samples = standingSamples(value.byAgent)
+    if (samples.length === 0) { setStanding(standingOf([], [], value.totals.steps)); return }
+    lens.standing(samples).then((usages) => { if (n === request) setStanding(standingOf(samples, usages, value.totals.steps)) })
   }
   // A new period or scope clears the page first: no old numbers under a new label.
   const turn = (dir: 1 | -1) => {
@@ -548,7 +600,7 @@ export function UsagePage(props: { context: TuiContext; back: () => void; sessio
               {(c: string) => <Line p={palette} wrap parts={[[errorText(c), "error"]]} />}
             </Match>
             <Match when={report()} keyed>
-              {(r: Report) => <Report p={palette} r={r} hidden={hidden()} loading={loading()} width={dimensions().width} />}
+              {(r: Report) => <Report p={palette} r={r} standing={standing()} hidden={hidden()} loading={loading()} width={dimensions().width} />}
             </Match>
           </Switch>
         </box>
