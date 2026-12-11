@@ -94,7 +94,7 @@ describe("standing", () => {
     expect(standingNote(standingOf([A], [usageA], 3))).toBe("Measured on 1 agent, 100.0 % of the steps, as the context stands now.")
     expect(standingDetail(rowOf(s, "agent"), false)).toBe("orchestrator 300 · build 20")
     expect(standingDetail(rowOf(s, "instructions"), false)).toBe("alpha/AGENTS.md 600")
-    expect(standingDetail(rowOf(s, "tools"), false)).toBe("1 tool · heaviest shell 50")
+    expect(standingDetail(rowOf(s, "tools"), false)).toBe("1 tool · heaviest (per req): shell 50")
     expect(standingDetail(rowOf(s, "skills"), false)).toBe("")
     expect(standingDetail(rowOf(s, "other"), false)).toBe("environment 36")
     expect(standingDetail(rowOf(s, "instructions"), true)).toMatch(/^file #[0-9a-f]{6} 600$/)

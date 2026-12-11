@@ -129,5 +129,5 @@ export function standingDetail(row: StandingRow, hidden: boolean): string {
   const names = row.names.map((n) => `${shown(n.label)} ${fmt(n.tokens)}`)
   if (row.key !== "tools") return names.join(" · ")
   const head = `${row.count ?? 0} tool${row.count === 1 ? "" : "s"}`
-  return names.length > 0 ? `${head} · heaviest ${names.join(", ")}` : head
+  return names.length > 0 ? `${head} · heaviest (per req): ${names.join(", ")}` : head
 }

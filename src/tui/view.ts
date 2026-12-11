@@ -71,6 +71,45 @@ export function barText(part: number, width: number): string {
   return "█".repeat(whole) + (eighth ? "▏▎▍▌▋▊▉"[eighth - 1] : "")
 }
 
+/** Whole cell widths summing to `width` for a stacked bar: every positive part gets at least one cell when `width` allows, never overflowing `width`. */
+export function stackedWidths(parts: readonly number[], width: number): number[] {
+  const out = parts.map(() => 0)
+  const w = Math.floor(width)
+  if (parts.length === 0 || !(w > 0) || !Number.isFinite(w)) return out
+  const clean = parts.map((p) => (Number.isFinite(p) && p > 0 ? p : 0))
+  const active = clean.flatMap((p, i) => (p > 0 ? [i] : []))
+  if (active.length === 0) return out
+  if (w <= active.length) {
+    // Narrower than the active segments: give one cell each to the largest `w` parts.
+    active.sort((a, b) => clean[b] - clean[a] || a - b)
+    for (let i = 0; i < w; i++) out[active[i]] = 1
+    return out
+  }
+  const total = active.reduce((sum, i) => sum + clean[i], 0)
+  const exact = clean.map((p) => (p / total) * w)
+  let sum = 0
+  for (const i of active) {
+    out[i] = Math.max(1, Math.floor(exact[i]))
+    sum += out[i]
+  }
+  if (sum < w) {
+    const order = [...active].sort((a, b) => (exact[b] - out[b]) - (exact[a] - out[a]) || a - b)
+    for (let k = 0; k < w - sum; k++) out[order[k]]++
+  }
+  while (sum > w) {
+    // Take one cell back from the segment most above its exact share, keeping every active segment at >= 1.
+    let pick = -1
+    for (const i of active) {
+      if (out[i] <= 1) continue
+      if (pick < 0 || out[i] - exact[i] > out[pick] - exact[pick]) pick = i
+    }
+    if (pick < 0) break
+    out[pick]--
+    sum--
+  }
+  return out
+}
+
 /** The place of a name in a palette of `size` colors: from the name alone (sdbm over its code units), so that the same name keeps its color in every table, on every period and in every session. A palette with no color places every name at 0. */
 export function colorIndex(name: string, size: number): number {
   let hash = 0

@@ -11,8 +11,8 @@ import { Index, Match, Show, Switch, batch, createMemo, createSignal, onCleanup,
 import { PERIODS, SESSION_PERIODS, type Recommendation, type Report, type ReportPeriod, type ReportSession, type Share, type Tokens } from "../shared/contract"
 import { fmt, pct } from "../shared/format"
 import { createLens, errorCode } from "./client"
-import { standingDetail, standingHeadline, standingNote, standingOf, standingSamples, type Standing } from "./standing"
-import { barText, colorIndex, cutEnd, errorText, formatRange, helpText, layoutFor, nextPeriod, shadeOf, visibleProject, visibleTitle, type Layout } from "./view"
+import { standingDetail, standingNote, standingOf, standingSamples, type Standing } from "./standing"
+import { barText, colorIndex, cutEnd, errorText, formatRange, helpText, layoutFor, nextPeriod, shadeOf, stackedWidths, visibleProject, visibleTitle, type Layout } from "./view"
 
 type TuiContext = Plugin.Context
 type Theme = TuiContext["theme"]
@@ -160,7 +160,7 @@ function Bar(props: { p: () => Palette; part: number; color: () => RGBA; cells: 
 }
 
 /** A table of one column of the page: the name takes the width the other cells leave, in the color of its name; the figures sit right-aligned under `head`, in the base color. With `bar` and `cells`, a bar of `cells` cells stands before the figure at that place, filled by the part of the row. */
-function Table(props: { p: () => Palette; head: string[]; rows: Row[]; empty: string; w?: number[]; gap?: number; bar?: number; cells?: number }) {
+function Table(props: { p: () => Palette; head: string[]; rows: Row[]; empty: string; w?: number[]; gap?: number; bar?: number; cells?: number; rowGap?: number }) {
   if (props.rows.length === 0) return <Line p={props.p} parts={[[props.empty, "muted"]]} />
   const w = props.w ?? widths(props.head, props.rows)
   const cells = props.cells ?? 0
@@ -191,10 +191,11 @@ function Table(props: { p: () => Palette; head: string[]; rows: Row[]; empty: st
       </box>
     )
   }
+  const body = props.rows.map((r) => row(r.name, r.figures, r.part, "base", r.detail))
   return (
     <box flexDirection="column">
       {row(props.head[0], props.head.slice(1), undefined, "muted")}
-      {props.rows.map((r) => row(r.name, r.figures, r.part, "base", r.detail))}
+      {props.rowGap ? <box flexDirection="column" rowGap={props.rowGap}>{body}</box> : body}
     </box>
   )
 }
@@ -281,17 +282,43 @@ function Sources(props: { p: () => Palette; r: Report; cells: number }) {
   )
 }
 
-const STANDING_HEAD = ["what every request carries", "per request", "in the period"]
+const STANDING_HEAD = ["part", "per request", "in the period", "share"]
+
+const standingHero = (s: Standing): Part[] => {
+  const mark = s.estimated ? " ≈" : ""
+  return [
+    [`${fmt(s.perRequest)}${mark}`, "bold"],
+    [" tokens in every request · ", "muted"],
+    [`${fmt(s.inPeriod)}${mark}`, "bold"],
+    [" in the period", "muted"],
+  ]
+}
+
+/** Full-width stacked horizontal proportion bar: solid segments colored by each row's name, summing to the measured bar width. */
+function StackedBar(props: { p: () => Palette; rows: Standing["rows"]; width: number }) {
+  const [room, setRoom] = createSignal<number | null>(null)
+  // `props.width` fills frame 0 cleanly; `onSizeChange` refines to the actual laid-out width (e.g. if a scrollbar reserves a cell).
+  const cells = createMemo(() => stackedWidths(props.rows.map((r) => r.part), room() ?? props.width))
+  return (
+    <box flexDirection="row" width="100%" minWidth={0} overflow="hidden" onSizeChange={function (this: BoxRenderable) { setRoom(this.width) }}>
+      <text wrapMode="none">
+        <Index each={props.rows}>
+          {(row, i) => <span style={{ fg: colorOf(props.p(), row().name) }}>{"█".repeat(cells()[i] ?? 0)}</span>}
+        </Index>
+      </text>
+    </box>
+  )
+}
 
 /** What every request carries, measured by OpenCode on one session per agent: `null` while it is measured. */
-function StandingSection(props: { p: () => Palette; s: Standing | null; hidden: boolean; cells: number }) {
-  const rows = (): Row[] => {
+function StandingSection(props: { p: () => Palette; s: Standing | null; hidden: boolean; width: number }) {
+  const rows = (hidden: boolean): Row[] => {
     const mark = props.s?.estimated ? " ≈" : ""
     return (props.s?.rows ?? []).map((row) => ({
       name: row.name,
-      figures: [`${fmt(row.perRequest)}${mark}`, `${fmt(row.inPeriod)}${mark}`],
+      figures: [`${fmt(row.perRequest)}${mark}`, `${fmt(row.inPeriod)}${mark}`, pct(row.part)],
       part: row.part,
-      detail: standingDetail(row, props.hidden) || undefined,
+      detail: standingDetail(row, hidden) || undefined,
     }))
   }
   return (
@@ -301,14 +328,17 @@ function StandingSection(props: { p: () => Palette; s: Standing | null; hidden: 
       ) : props.s.rows.length === 0 ? (
         <Line p={props.p} parts={[[props.s.totalSteps === 0 ? "No steps in this period." : "Not available on this version of OpenCode.", "muted"]]} />
       ) : (
-        <>
-          <Line p={props.p} wrap parts={[[standingHeadline(props.s)]]} />
-          <Line p={props.p} wrap parts={[[standingNote(props.s), "muted"]]} />
+        <box flexDirection="column" rowGap={1}>
+          <box flexDirection="column">
+            <Line p={props.p} wrap parts={standingHero(props.s)} />
+            <Line p={props.p} wrap parts={[[standingNote(props.s), "muted"]]} />
+          </box>
+          <StackedBar p={props.p} rows={props.s.rows} width={props.width} />
           {/* Drawn again when `h` is pressed, for the second line names the files: six rows are cheaper to draw again than to measure again. */}
           <Show when={props.hidden ? "hidden" : "shown"} keyed>
-            {() => <Table p={props.p} head={STANDING_HEAD} rows={rows()} bar={2} cells={props.cells} empty="" />}
+            {(mode: string) => <Table p={props.p} head={STANDING_HEAD} rows={rows(mode === "hidden")} rowGap={1} empty="" />}
           </Show>
-        </>
+        </box>
       )}
     </Section>
   )
@@ -353,7 +383,7 @@ function Advice(props: { p: () => Palette; list: Recommendation[] }) {
 }
 
 /** Every section in one column, in the order of the page. Stacked, the two tables of shares share the width of their columns. */
-function OneColumn(props: { p: () => Palette; r: Report; standing: Standing | null; hidden: boolean; cells: number }) {
+function OneColumn(props: { p: () => Palette; r: Report; standing: Standing | null; hidden: boolean; cells: number; width: number }) {
   const shareW = widths(SHARE_HEAD, [...props.r.byAgent, ...props.r.byModel].map(shareRow))
   return (
     <box flexDirection="column" rowGap={1}>
@@ -361,37 +391,39 @@ function OneColumn(props: { p: () => Palette; r: Report; standing: Standing | nu
       <Shares p={props.p} title="Tokens by model" rows={props.r.byModel} w={shareW} cells={props.cells} />
       {props.r.session === undefined ? <Conversations p={props.p} r={props.r} hidden={props.hidden} /> : null}
       <Sources p={props.p} r={props.r} cells={props.cells} />
-      <StandingSection p={props.p} s={props.standing} hidden={props.hidden} cells={props.cells} />
+      <StandingSection p={props.p} s={props.standing} hidden={props.hidden} width={props.width} />
       <FixedCost p={props.p} r={props.r} />
       <Advice p={props.p} list={props.r.recommendations} />
     </box>
   )
 }
 
-/** The sections in two columns: agent, conversations and cost on the left; model, sources, standing and advice on the right, a bar between. */
-function TwoColumns(props: { p: () => Palette; r: Report; standing: Standing | null; hidden: boolean; cells: number }) {
+/** The sections in two balanced columns (3×3), with the standing cost as a full-width band below. */
+function TwoColumns(props: { p: () => Palette; r: Report; standing: Standing | null; hidden: boolean; cells: number; width: number }) {
   const column = (children: JSX.Element) => (
     <box flexDirection="column" flexGrow={1} flexBasis={0} minWidth={0} rowGap={1}>{children}</box>
   )
   return (
-    <box flexDirection="row">
-      {column(
-        <>
-          {/* A column is narrow here: one cell, not two, between the figures leaves the names four more. */}
-          <Shares p={props.p} title="Tokens by agent" rows={props.r.byAgent} gap={1} cells={props.cells} />
-          {props.r.session === undefined ? <Conversations p={props.p} r={props.r} hidden={props.hidden} /> : null}
-          <FixedCost p={props.p} r={props.r} />
-        </>,
-      )}
-      <box marginLeft={2} border={["left"]} borderColor={props.p().border} customBorderChars={BAR} paddingLeft={2} />
-      {column(
-        <>
-          <Shares p={props.p} title="Tokens by model" rows={props.r.byModel} gap={1} cells={props.cells} />
-          <Sources p={props.p} r={props.r} cells={props.cells} />
-          <StandingSection p={props.p} s={props.standing} hidden={props.hidden} cells={props.cells} />
-          <Advice p={props.p} list={props.r.recommendations} />
-        </>,
-      )}
+    <box flexDirection="column" rowGap={1}>
+      <box flexDirection="row">
+        {column(
+          <>
+            {/* A column is narrow here: one cell, not two, between the figures leaves the names four more. */}
+            <Shares p={props.p} title="Tokens by agent" rows={props.r.byAgent} gap={1} cells={props.cells} />
+            {props.r.session === undefined ? <Conversations p={props.p} r={props.r} hidden={props.hidden} /> : null}
+            <FixedCost p={props.p} r={props.r} />
+          </>,
+        )}
+        <box marginLeft={2} border={["left"]} borderColor={props.p().border} customBorderChars={BAR} paddingLeft={2} />
+        {column(
+          <>
+            <Shares p={props.p} title="Tokens by model" rows={props.r.byModel} gap={1} cells={props.cells} />
+            <Sources p={props.p} r={props.r} cells={props.cells} />
+            <Advice p={props.p} list={props.r.recommendations} />
+          </>,
+        )}
+      </box>
+      <StandingSection p={props.p} s={props.standing} hidden={props.hidden} width={props.width} />
     </box>
   )
 }
@@ -429,6 +461,7 @@ const cache = (t: Report["totals"]): Part[] => {
 /** The page with a report in it. `r` never changes under it: a new report draws a new one. The tables are drawn again when the layout changes (the columns, or the cells of a bar), and then only. */
 function Report(props: { p: () => Palette; r: Report; standing: Standing | null; hidden: boolean; loading: boolean; width: number }) {
   const inSession = props.r.session !== undefined
+  const innerWidth = () => Math.max(0, Math.min(props.width, MAX_WIDTH) - 4)
   return (
     <>
       <box flexDirection="column">
@@ -441,9 +474,9 @@ function Report(props: { p: () => Palette; r: Report; standing: Standing | null;
       <Show when={layoutFor(props.width)} keyed>
         {(layout: Layout) =>
           layout.columns === 2 ? (
-            <TwoColumns p={props.p} r={props.r} standing={props.standing} hidden={props.hidden} cells={layout.cells} />
+            <TwoColumns p={props.p} r={props.r} standing={props.standing} hidden={props.hidden} cells={layout.cells} width={innerWidth()} />
           ) : (
-            <OneColumn p={props.p} r={props.r} standing={props.standing} hidden={props.hidden} cells={layout.cells} />
+            <OneColumn p={props.p} r={props.r} standing={props.standing} hidden={props.hidden} cells={layout.cells} width={innerWidth()} />
           )
         }
       </Show>

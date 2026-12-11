@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { HELP, barText, colorIndex, cutEnd, errorText, formatRange, helpText, layoutFor, nextPeriod, shadeOf, visibleFile, visibleProject, visibleTitle, widgetText } from "../src/tui/view"
+import { HELP, barText, colorIndex, cutEnd, errorText, formatRange, helpText, layoutFor, nextPeriod, shadeOf, stackedWidths, visibleFile, visibleProject, visibleTitle, widgetText } from "../src/tui/view"
 import { SESSION_PERIODS, type Summary } from "../src/shared/contract"
 describe("view", () => {
   it("walks the periods in a circle", () => {
@@ -86,6 +86,30 @@ describe("view", () => {
     expect(barText(NaN, 8)).toBe("")
     expect(barText(Infinity, 8)).toBe("████████")               // a part past one, infinity included: a full bar
     for (const width of [2, 3, 4, 6, 8]) for (let i = 0; i <= 20; i++) expect(barText(i / 20, width).length).toBeLessThanOrEqual(width)
+  })
+  it("splits a stacked bar across widths, keeping every positive part visible without overflow", () => {
+    expect(stackedWidths([], 76)).toEqual([])
+    expect(stackedWidths([0.6, 0.4], 0)).toEqual([0, 0])
+    expect(stackedWidths([0.6, 0.4], -5)).toEqual([0, 0])
+    expect(stackedWidths([0.6, 0.4], Infinity)).toEqual([0, 0])
+    expect(stackedWidths([0, -1, NaN], 20)).toEqual([0, 0, 0])
+    expect(stackedWidths([1], 76)).toEqual([76])
+    expect(stackedWidths([0.996, 0.002, 0.002], 100)).toEqual([98, 1, 1])
+    expect(stackedWidths([0.5, 0, NaN, 0.5], 10)).toEqual([5, 0, 0, 5])
+    expect(stackedWidths([0.1, 0.4, 0.2, 0.3], 2)).toEqual([0, 1, 0, 1]) // narrower than active rows: largest 2 get 1 cell
+    const parts = [0.467, 0.258, 0.164, 0.075, 0.022, 0.014]
+    for (const width of [76, 96, 116]) {
+      const cells = stackedWidths(parts, width)
+      expect(cells.reduce((a, b) => a + b, 0)).toBe(width)
+      for (const c of cells) expect(c).toBeGreaterThanOrEqual(1)
+    }
+    // Many tiny segments alongside one dominant segment never overflow width
+    const tiny = [0.9, 0.05, 0.04, 0.004, 0.003, 0.003]
+    for (const width of [3, 6, 76, 96, 116]) {
+      const cells = stackedWidths(tiny, width)
+      expect(cells.reduce((a, b) => a + b, 0)).toBe(width)
+      if (width >= tiny.length) for (const c of cells) expect(c).toBeGreaterThanOrEqual(1)
+    }
   })
   it("places a name in a palette from the name alone", () => {
     const names = ["build", "explore", "plan", "general", "opencode", "review", "read", "shell", "edit", "prompt", "grep", "skill", "notice", "subagent result", "glm-5.4", "claude-sonnet-4-5#thinking", "claude-haiku-4-5", "", "É", "a b"]
