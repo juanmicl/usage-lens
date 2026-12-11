@@ -9,7 +9,7 @@ import { visibleFile } from "./view"
 export type ContextPart = { label: string; source: string; tokens: number }
 export type ContextUsage = { prompt: { source?: string; system?: ContextPart[]; tools?: ContextPart[] } }
 export type StandingSample = { agent: string; sessionId: string; steps: number }
-export type SkillEntry = { id: string; name: string; description?: string }
+export type SkillEntry = { id: string; name: string; description?: string; autoinvoke?: boolean }
 export type StandingName = { label: string; tokens: number }
 export type RowKey = "agent" | "instructions" | "tools" | "skills" | "codemode" | "other"
 export type StandingRow = { key: RowKey; name: string; perRequest: number; inPeriod: number; part: number; names: StandingName[]; count?: number }
@@ -56,9 +56,14 @@ const isPart = (p: ContextPart): boolean => !!p && typeof p.label === "string" &
 // out of the split so no skill is over-attributed it.
 const SKILL_OVERHEAD_CHARS = 400
 
-/** The share of `sum` that each skill of the catalog takes, by the size of its entry, heaviest first, three at most. */
+/** The share of `sum` that each skill of the catalog takes, by the size of its entry, heaviest first, three at most. Only what OpenCode advertises takes a share: it omits skills without a description, or with `autoinvoke: false`, from `<available_skills>`. */
 function skillSplit(sum: number, skills: readonly SkillEntry[]): { names: StandingName[]; count?: number } {
-  const valid = skills.filter((s) => !!s && ((typeof s.id === "string" && s.id !== "") || (typeof s.name === "string" && s.name !== "")))
+  const valid = skills.filter((s) =>
+    !!s
+    && ((typeof s.id === "string" && s.id !== "") || (typeof s.name === "string" && s.name !== ""))
+    && s.autoinvoke !== false
+    && typeof s.description === "string" && s.description.trim() !== "",
+  )
   if (valid.length === 0) return { names: [] }
   const entries = valid.map((s) => ({ label: s.id || s.name, weight: (s.id?.length ?? 0) + (s.name?.length ?? 0) + (s.description?.length ?? 0) + 60 }))
   const totalChars = SKILL_OVERHEAD_CHARS + entries.reduce((t, e) => t + e.weight, 0)

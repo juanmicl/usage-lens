@@ -118,24 +118,32 @@ describe("the split of the skills row", () => {
   const entryOf = (s: Standing, label: string) => s.rows.find((r) => r.key === "skills")!.names.find((n) => n.label === label)!
 
   it("splits the row by the size of each catalog entry, the heaviest first, three at most", () => {
-    const skills = [skill("alpha", "Alpha", "a".repeat(100)), skill("beta", "Beta", "b".repeat(200)), skill("gamma", "Gam"), skill("delta", "D", "d".repeat(50))]
+    const skills = [skill("alpha", "Alpha", "a".repeat(100)), skill("beta", "Beta", "b".repeat(200)), skill("gamma", "Gam", "g".repeat(8)), skill("delta", "D", "d".repeat(50))]
     const s = standingOf([B], [usage(400)], 1, skills)
     const row = s.rows.find((r) => r.key === "skills")!
-    // weights 170, 268, 68, 116 + 400 of fixed preamble = 1022 chars
-    expect(entryOf(s, "beta").tokens).toBeCloseTo(400 * (268 / 1022), 6)
-    expect(entryOf(s, "alpha").tokens).toBeCloseTo(400 * (170 / 1022), 6)
-    expect(entryOf(s, "delta").tokens).toBeCloseTo(400 * (116 / 1022), 6)
+    // weights 170, 268, 76, 116 + 400 of fixed preamble = 1030 chars
+    expect(entryOf(s, "beta").tokens).toBeCloseTo(400 * (268 / 1030), 6)
+    expect(entryOf(s, "alpha").tokens).toBeCloseTo(400 * (170 / 1030), 6)
+    expect(entryOf(s, "delta").tokens).toBeCloseTo(400 * (116 / 1030), 6)
     expect(row.names.map((n) => n.label)).toEqual(["beta", "alpha", "delta"])
     expect(row.count).toBe(4)
     // The fixed guidance preamble stays out of the split.
     expect(row.names.reduce((t, n) => t + n.tokens, 0)).toBeLessThan(row.inPeriod)
   })
-  it("weighs a skill with no description by its id and name alone, and ties keep the catalog order", () => {
-    const skills = [skill("aa", "X"), skill("bb", "Y")]
-    const row = standingOf([B], [usage(100)], 1, skills).rows.find((r) => r.key === "skills")!
+  it("ties of equal entry size keep the order of the catalog", () => {
+    const row = standingOf([B], [usage(100)], 1, [skill("aa", "X", "d1"), skill("bb", "Y", "d2")]).rows.find((r) => r.key === "skills")!
     expect(row.names.map((n) => n.label)).toEqual(["aa", "bb"])
     expect(row.names[0].tokens).toBeCloseTo(row.names[1].tokens, 6)
     expect(row.count).toBe(2)
+  })
+  it("counts only the skills OpenCode advertises: with a description, and not autoinvoke false", () => {
+    const off = { id: "off", name: "O", description: "real words", autoinvoke: false }
+    const skills = [off, skill("bare", "B"), skill("blank", "S", "   "), skill("kept", "K", "kept words")]
+    const row = standingOf([B], [usage(400)], 1, skills).rows.find((r) => r.key === "skills")!
+    expect(row.names.map((n) => n.label)).toEqual(["kept"])
+    expect(row.count).toBe(1)
+    const none = standingOf([B], [usage(400)], 1, [skill("bare", "B"), off]).rows.find((r) => r.key === "skills")!
+    expect(none).toMatchObject({ names: [], count: undefined })
   })
   it("leaves the row alone with no catalog", () => {
     const row = standingOf([B], [usage(400)], 1).rows.find((r) => r.key === "skills")!
@@ -143,7 +151,7 @@ describe("the split of the skills row", () => {
     expect(standingOf([B], [usage(400)], 1, []).rows.find((r) => r.key === "skills")).toMatchObject({ names: [], count: undefined })
   })
   it("ignores malformed and empty entries", () => {
-    const junk = [null, undefined, {}, { id: "", name: "" }, { id: "ok", name: "Ok" }] as unknown as SkillEntry[]
+    const junk = [null, undefined, {}, { id: "", name: "" }, { id: "ok", name: "Ok", description: "real" }] as unknown as SkillEntry[]
     const row = standingOf([B], [usage(400)], 1, junk).rows.find((r) => r.key === "skills")!
     expect(row.names.map((n) => n.label)).toEqual(["ok"])
     expect(row.count).toBe(1)

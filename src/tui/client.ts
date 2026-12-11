@@ -83,11 +83,11 @@ export function createLens(client: unknown, directory?: string): Lens {
         const raw = (await Reflect.apply(list, skillApi, directory ? [{ location: { directory } }] : [])) as unknown
         const items = Array.isArray(raw) ? raw : Array.isArray((raw as { data?: unknown } | null)?.data) ? (raw as { data: unknown[] }).data : []
         return items
-          .filter((x): x is { id: string; name: string; description?: string } => {
+          .filter((x): x is { id: string; name: string; description?: string; autoinvoke?: unknown } => {
             const o = x as { id?: unknown; name?: unknown; description?: unknown } | null
             return !!o && typeof o.id === "string" && typeof o.name === "string"
           })
-          .map((x) => ({ id: x.id, name: x.name, description: typeof x.description === "string" ? x.description : undefined }))
+          .map((x) => ({ id: x.id, name: x.name, description: typeof x.description === "string" ? x.description : undefined, ...(typeof x.autoinvoke === "boolean" ? { autoinvoke: x.autoinvoke } : {}) }))
       } catch {
         return []
       }

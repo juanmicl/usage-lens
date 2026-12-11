@@ -152,10 +152,10 @@ describe("the standing cost through the real client", () => {
 describe("lens.skills against the real client", () => {
   const skillPayload = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } })
   const catalog = [{ id: "alpha", name: "Alpha", description: "does things", content: "...", path: "/w/alpha", autoinvoke: false }, { id: "beta", name: "Beta" }]
-  it("asks /api/skill, with the directory in the query, and keeps only id, name and description", async () => {
+  it("asks /api/skill, with the directory in the query, and keeps only id, name, description and autoinvoke", async () => {
     const requests: Recorded[] = []
     const lens = createLens(routingClient(requests, () => skillPayload({ location: { directory: "/w" }, data: catalog })), "/home/u/code/alpha")
-    expect(await lens.skills()).toEqual([{ id: "alpha", name: "Alpha", description: "does things" }, { id: "beta", name: "Beta", description: undefined }])
+    expect(await lens.skills()).toStrictEqual([{ id: "alpha", name: "Alpha", description: "does things", autoinvoke: false }, { id: "beta", name: "Beta", description: undefined }])
     expect(requests).toHaveLength(1)
     expect(requests[0].method).toBe("GET")
     expect(requests[0].url).toContain("/api/skill")
@@ -164,7 +164,7 @@ describe("lens.skills against the real client", () => {
   it("sends no location without a directory, and reads a bare array too", async () => {
     const requests: Recorded[] = []
     const lens = createLens(routingClient(requests, () => skillPayload(catalog)))
-    expect(await lens.skills()).toEqual([{ id: "alpha", name: "Alpha", description: "does things" }, { id: "beta", name: "Beta", description: undefined }])
+    expect(await lens.skills()).toStrictEqual([{ id: "alpha", name: "Alpha", description: "does things", autoinvoke: false }, { id: "beta", name: "Beta", description: undefined }])
     expect(decodeURIComponent(requests[0].url)).not.toContain("location")
   })
   it("answers an empty list when the call fails, the payload is of another shape, or the client has no skills", async () => {
