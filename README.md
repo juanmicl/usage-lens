@@ -9,13 +9,16 @@ team.
 ## Install
 
 ```sh
-opencode plugin add opencode-usage-lens
+opencode plugin add opencode-usage-lens@latest
 ```
 
 The command writes the package into the configuration of OpenCode by
 itself (`~/.config/opencode/opencode.json`, key `plugins`); there is
-nothing to edit by hand. Restart the terminal and choose "Usage" in the
-palette of commands, or type `/usage-lens`.
+nothing to edit by hand. With `@latest`, OpenCode checks for updates on
+startup and every 24 hours and reloads new versions automatically; if
+you installed the bare name (`opencode-usage-lens`), update manually
+with `opencode plugin update`. Restart the terminal and choose "Usage"
+in the palette of commands, or type `/usage-lens`.
 
 ## What it shows
 
