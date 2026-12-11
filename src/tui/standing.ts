@@ -121,12 +121,15 @@ export function standingNote(s: Standing): string {
   return `Measured on ${s.agents} agent${s.agents === 1 ? "" : "s"}, ${pct(s.totalSteps > 0 ? s.coveredSteps / s.totalSteps : 0)} of the steps, as the context stands now.`
 }
 
+/** How one item under a standing row is named: strips "Agent prompt: " on agents and masks instruction paths under `hidden`. */
+export function standingLabel(key: RowKey, label: string, hidden: boolean): string {
+  return key === "agent" ? label.replace(/^Agent prompt: /, "") : key === "instructions" ? visibleFile(label, hidden) : label
+}
+
 /** The second line of a row: its names with their tokens, or for the tools their count and the heaviest ones. */
 export function standingDetail(row: StandingRow, hidden: boolean): string {
   if (row.key === "skills") return ""
-  const shown = (label: string) =>
-    row.key === "agent" ? label.replace(/^Agent prompt: /, "") : row.key === "instructions" ? visibleFile(label, hidden) : label
-  const names = row.names.map((n) => `${shown(n.label)} ${fmt(n.tokens)}`)
+  const names = row.names.map((n) => `${standingLabel(row.key, n.label, hidden)} ${fmt(n.tokens)}`)
   if (row.key !== "tools") return names.join(" · ")
   const head = `${row.count ?? 0} tool${row.count === 1 ? "" : "s"}`
   return names.length > 0 ? `${head} · heaviest (per req): ${names.join(", ")}` : head

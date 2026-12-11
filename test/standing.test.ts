@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { rowKeyOf, standingDetail, standingHeadline, standingNote, standingOf, standingSamples, type ContextPart, type ContextUsage, type RowKey, type Standing, type StandingSample } from "../src/tui/standing"
+import { rowKeyOf, standingDetail, standingHeadline, standingLabel, standingNote, standingOf, standingSamples, type ContextPart, type ContextUsage, type RowKey, type Standing, type StandingSample } from "../src/tui/standing"
 import type { Share } from "../src/shared/contract"
 
 describe("standing", () => {
@@ -99,5 +99,14 @@ describe("standing", () => {
     expect(standingDetail(rowOf(s, "other"), false)).toBe("environment 36")
     expect(standingDetail(rowOf(s, "instructions"), true)).toMatch(/^file #[0-9a-f]{6} 600$/)
     expect(standingDetail(standingOf([B], [usage("live", [part("codemode", "core/codemode", 907), part("mcp-guidance", "core/mcp-guidance", 622)], [])], 1).rows[0], false)).toBe("codemode 907 · mcp-guidance 622")
+  })
+  it("formats item labels by row kind and masks instruction paths when hidden", () => {
+    expect(standingLabel("agent", "Agent prompt: orchestrator", false)).toBe("orchestrator")
+    expect(standingLabel("agent", "Agent prompt: orchestrator", true)).toBe("orchestrator")
+    expect(standingLabel("instructions", "/home/u/code/alpha/AGENTS.md", false)).toBe("alpha/AGENTS.md")
+    expect(standingLabel("instructions", "/home/u/code/alpha/AGENTS.md", true)).toMatch(/^file #[0-9a-f]{6}$/)
+    expect(standingLabel("tools", "shell", true)).toBe("shell")
+    expect(standingLabel("codemode", "codemode", true)).toBe("codemode")
+    expect(standingLabel("other", "environment", true)).toBe("environment")
   })
 })

@@ -11,7 +11,7 @@ import { Index, Match, Show, Switch, batch, createMemo, createSignal, onCleanup,
 import { PERIODS, SESSION_PERIODS, type Recommendation, type Report, type ReportPeriod, type ReportSession, type Share, type Tokens } from "../shared/contract"
 import { fmt, pct } from "../shared/format"
 import { createLens, errorCode } from "./client"
-import { standingDetail, standingNote, standingOf, standingSamples, type Standing } from "./standing"
+import { standingLabel, standingNote, standingOf, standingSamples, type Standing, type StandingRow } from "./standing"
 import { barText, colorIndex, cutEnd, errorText, formatRange, helpText, layoutFor, nextPeriod, shadeOf, stackedWidths, visibleProject, visibleTitle, type Layout } from "./view"
 
 type TuiContext = Plugin.Context
@@ -109,11 +109,13 @@ function Section(props: { p: () => Palette; title: string; children: JSX.Element
   )
 }
 
-// One row of a table: a name, its figures, the part of the whole that its bar shows (0 to 1), and an optional second line.
-type Row = { name: string; figures: string[]; part?: number; detail?: string }
+// One row of a table: a name, its figures, optional share bar (0 to 1), optional color key when display text differs, and optional nested breakdown rows.
+type ChildRow = { name: string; figures: string[] }
+type Row = { name: string; figures: string[]; part?: number; colorKey?: string; children?: ChildRow[] }
 
-// The width of each column of figures of a table: its heading, or its widest cell. The name takes what they leave.
-const widths = (head: string[], rows: Row[]) => head.slice(1).map((h, i) => Math.max(h.length, ...rows.map((row) => row.figures[i].length)))
+// The width of each column of figures of a table: its heading, or its widest cell across rows and nested children. The name takes what they leave.
+const widths = (head: string[], rows: Row[]) =>
+  head.slice(1).map((h, i) => Math.max(h.length, ...rows.flatMap((row) => [row.figures[i].length, ...(row.children ?? []).map((c) => (c.figures[i] ?? "").length)])))
 
 // Cut styled runs to `room` cells total, preserving each run's tone up to the cut.
 const cutParts = (parts: Part[], room: number): Part[] => {
@@ -164,13 +166,13 @@ function Table(props: { p: () => Palette; head: string[]; rows: Row[]; empty: st
   if (props.rows.length === 0) return <Line p={props.p} parts={[[props.empty, "muted"]]} />
   const w = props.w ?? widths(props.head, props.rows)
   const cells = props.cells ?? 0
-  const row = (name: string, figures: string[], part: number | undefined, tone: "muted" | "base", detail?: string) => {
-    const color = () => colorOf(props.p(), name)
-    // The bar before the figure at `bar`, or at the end of the row when `bar` is past the last one. The heading row leaves the place blank.
+  const line = (name: string, figures: string[], part: number | undefined, tone: "muted" | "base", colorKey = name, indent = 0) => {
+    const color = () => colorOf(props.p(), colorKey)
+    // The bar before the figure at `bar`, or at the end of the row when `bar` is past the last one. The heading and child rows leave the place blank.
     const slot = () => (tone === "base" ? <Bar p={props.p} part={part ?? 0} color={color} cells={cells} /> : <text flexShrink={0} fg={props.p().muted}>{" ".repeat(cells)}</text>)
     const wanted = (i: number) => props.bar === i && cells > 0
-    const line = (
-      <box flexDirection="row" columnGap={props.gap ?? 2}>
+    return (
+      <box flexDirection="row" {...(indent ? { paddingLeft: indent } : {})} columnGap={props.gap ?? 2}>
         <Fit text={name} fg={() => (tone === "base" ? color() : styleOf(props.p(), tone).fg)} />
         {figures.map((cell, i) => (
           <>
@@ -181,20 +183,21 @@ function Table(props: { p: () => Palette; head: string[]; rows: Row[]; empty: st
         {props.bar !== undefined && wanted(figures.length) ? slot() : null}
       </box>
     )
-    if (!detail) return line
+  }
+  const entry = (r: Row) => {
+    const head = line(r.name, r.figures, r.part, "base", r.colorKey ?? r.name)
+    if (!r.children || r.children.length === 0) return head
     return (
       <box flexDirection="column">
-        {line}
-        <box flexDirection="row" paddingLeft={2}>
-          <Fit text={detail} fg={() => props.p().muted} />
-        </box>
+        {head}
+        {r.children.map((c, i) => line(`${i === r.children!.length - 1 ? "└ " : "├ "}${c.name}`, c.figures, undefined, "muted", undefined, 2))}
       </box>
     )
   }
-  const body = props.rows.map((r) => row(r.name, r.figures, r.part, "base", r.detail))
+  const body = props.rows.map(entry)
   return (
     <box flexDirection="column">
-      {row(props.head[0], props.head.slice(1), undefined, "muted")}
+      {line(props.head[0], props.head.slice(1), undefined, "muted")}
       {props.rowGap ? <box flexDirection="column" rowGap={props.rowGap}>{body}</box> : body}
     </box>
   )
@@ -310,15 +313,38 @@ function StackedBar(props: { p: () => Palette; rows: Standing["rows"]; width: nu
   )
 }
 
+const standingChildren = (s: Standing, row: StandingRow, hidden: boolean, mark: string): ChildRow[] => {
+  if (row.key === "skills") return []
+  if (row.key === "tools") {
+    const items: ChildRow[] = row.names.map((n) => ({ name: standingLabel(row.key, n.label, hidden), figures: [`${fmt(n.tokens)}${mark}`, "", ""] }))
+    const extra = (row.count ?? 0) - row.names.length
+    if (extra > 0) items.push({ name: `+${extra} more`, figures: ["", "", ""] })
+    return items
+  }
+  return row.names.map((n) => ({
+    name: standingLabel(row.key, n.label, hidden),
+    figures: [
+      // Agent prompts differ per agent, so a blended per-request average across all steps would mislead.
+      row.key === "agent" ? "" : `${fmt(s.coveredSteps > 0 ? n.tokens / s.coveredSteps : 0)}${mark}`,
+      `${fmt(n.tokens)}${mark}`,
+      pct(s.inPeriod > 0 ? n.tokens / s.inPeriod : 0),
+    ],
+  }))
+}
+
 /** What every request carries, measured by OpenCode on one session per agent: `null` while it is measured. */
 function StandingSection(props: { p: () => Palette; s: Standing | null; hidden: boolean; width: number }) {
   const rows = (hidden: boolean): Row[] => {
-    const mark = props.s?.estimated ? " ≈" : ""
-    return (props.s?.rows ?? []).map((row) => ({
-      name: row.name,
+    const s = props.s
+    if (!s) return []
+    const mark = s.estimated ? " ≈" : ""
+    return s.rows.map((row) => ({
+      name: row.count !== undefined ? `${row.name} (${row.count})` : row.name,
+      // Hash `row.name` ("Tools"), not "Tools (13)", so the row color stays matched to its StackedBar segment.
+      colorKey: row.name,
       figures: [`${fmt(row.perRequest)}${mark}`, `${fmt(row.inPeriod)}${mark}`, pct(row.part)],
       part: row.part,
-      detail: standingDetail(row, hidden) || undefined,
+      children: standingChildren(s, row, hidden, mark),
     }))
   }
   return (
