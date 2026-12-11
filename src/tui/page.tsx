@@ -7,7 +7,7 @@
 import type { BoxRenderable, RGBA, ScrollBoxRenderable } from "@opentui/core"
 import type { Plugin } from "@opencode/plugin/tui"
 import { useTerminalDimensions } from "@opentui/solid"
-import { Index, Match, Show, Switch, batch, createMemo, createSignal, onMount, type JSX } from "solid-js"
+import { Index, Match, Show, Switch, batch, createMemo, createSignal, onCleanup, onMount, type JSX } from "solid-js"
 import { PERIODS, SESSION_PERIODS, type Recommendation, type Report, type ReportPeriod, type ReportSession, type Share, type Tokens } from "../shared/contract"
 import { fmt, pct } from "../shared/format"
 import { createLens, errorCode } from "./client"
@@ -482,6 +482,8 @@ export function UsagePage(props: { context: TuiContext; back: () => void; sessio
   // Only the latest request may write the page: a slow answer for a period
   // the reader has already left is dropped.
   let request = 0
+  // Leaving the page invalidates in-flight calls: nothing answers for a closed page.
+  onCleanup(() => { request++ })
   const load = (p: ReportPeriod, session: boolean) => {
     const n = ++request
     setLoading(true)
