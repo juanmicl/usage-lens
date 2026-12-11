@@ -45,6 +45,20 @@ describe("standing", () => {
     expect(s).toMatchObject({ agents: 1, coveredSteps: 3, inPeriod: 1086, perRequest: 362 })
     expect(s.rows.map((r) => r.key)).toEqual(["instructions", "agent", "tools", "other"])
   })
+  it("leaves a malformed answer out, with its steps, instead of crashing or counting it", () => {
+    const bad = [
+      {},                                                           // no prompt
+      { prompt: null },                                             // a prompt of nothing
+      { prompt: { source: "estimated", system: null, tools: [] } }, // a system that is not an array, and would lie about being estimated
+      { prompt: { source: "live", system: 42, tools: "x" } },       // neither system nor tools is an array
+      usage("live", [null as unknown as ContextPart, part("ok", "core/date", 4)], []),
+    ] as unknown as (ContextUsage | undefined)[]
+    const s = standingOf([B, B, B, B, A, B], [bad[0], bad[1], bad[2], bad[3], usageA, bad[4]], 10)
+    expect(s).toMatchObject({ agents: 2, coveredSteps: 4, inPeriod: 1090, perRequest: 272.5, estimated: false })
+    expect(s.rows.map((r) => r.key)).toEqual(["instructions", "agent", "tools", "other"])
+    expect(rowOf(s, "other").inPeriod).toBe(40)                    // 36 of A, 4 of the one part that survived the malformed answer
+    expect(rowOf(s, "tools")).toMatchObject({ count: 1, names: [{ label: "shell", tokens: 50 }] })
+  })
   it("counts a source never seen in Other and in the total", () => {
     const s = standingOf([B], [usage("live", [part("thing", "vendor/thing", 7)], [])], 1)
     expect(s.rows).toHaveLength(1)

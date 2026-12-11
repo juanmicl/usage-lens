@@ -43,6 +43,13 @@ export function rowKeyOf(source: string): RowKey {
 // A token count that is not a finite number of 0 or more reads as none.
 const tokensOf = (p: ContextPart): number => (Number.isFinite(p.tokens) && p.tokens >= 0 ? p.tokens : 0)
 
+// An answer the host did not give in the shape promised reads as no answer: one malformed sample must not crash the page nor lie about who was measured.
+const validUsage = (u: ContextUsage | undefined): u is ContextUsage =>
+  !!u && typeof u.prompt === "object" && u.prompt !== null
+  && (u.prompt.system === undefined || Array.isArray(u.prompt.system))
+  && (u.prompt.tools === undefined || Array.isArray(u.prompt.tools))
+const isPart = (p: ContextPart): boolean => !!p && typeof p.label === "string" && typeof p.source === "string"
+
 /** The standing of the samples: `usages[i]` is the answer of `samples[i]`, or `undefined` when it failed. A sample that answered covers its steps, and its tokens weigh by them. */
 export function standingOf(samples: readonly StandingSample[], usages: readonly (ContextUsage | undefined)[], totalSteps: number): Standing {
   const period = new Map<RowKey, number>()
@@ -53,13 +60,14 @@ export function standingOf(samples: readonly StandingSample[], usages: readonly 
   let estimated = false
   for (let i = 0; i < samples.length; i++) {
     const u = usages[i]
-    if (!u) continue
+    if (!validUsage(u)) continue
     const steps = samples[i].steps
     agents++
     coveredSteps += steps
     if (u.prompt.source !== "live") estimated = true // absent counts as other
     lead ??= u
     for (const p of u.prompt.system ?? []) {
+      if (!isPart(p)) continue
       const key = rowKeyOf(p.source)
       const tokens = tokensOf(p) * steps
       period.set(key, (period.get(key) ?? 0) + tokens)
@@ -70,15 +78,16 @@ export function standingOf(samples: readonly StandingSample[], usages: readonly 
         byLabel.set(key, names)
       }
     }
-    const tools = (u.prompt.tools ?? []).reduce((sum, p) => sum + tokensOf(p), 0)
+    const tools = (u.prompt.tools ?? []).filter(isPart).reduce((sum, p) => sum + tokensOf(p), 0)
     period.set("tools", (period.get("tools") ?? 0) + tools * steps)
   }
   const inPeriod = [...period.values()].reduce((sum, n) => sum + n, 0)
+  const leadTools = (lead?.prompt.tools ?? []).filter(isPart)
   const rows: StandingRow[] = ROW_KEYS.map((key) => {
     const sum = period.get(key) ?? 0
     const names: StandingName[] =
       key === "tools"
-        ? (lead?.prompt.tools ?? [])
+        ? leadTools
             .map((p) => ({ label: p.label, tokens: tokensOf(p) }))
             .filter((n) => n.tokens > 0)
             .sort((a, b) => b.tokens - a.tokens)
@@ -94,7 +103,7 @@ export function standingOf(samples: readonly StandingSample[], usages: readonly 
       inPeriod: sum,
       part: inPeriod > 0 ? sum / inPeriod : 0,
       names,
-      count: key === "tools" ? (lead?.prompt.tools ?? []).length : undefined,
+      count: key === "tools" ? leadTools.length : undefined,
     }
   })
     .filter((r) => r.inPeriod > 0)
