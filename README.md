@@ -28,11 +28,13 @@ hours with its rate an hour. Below it: tokens by agent and by model, the
 five largest conversations, what entered the context by source (an
 estimate, marked with an approximate sign), what every request carries
 whatever the conversation (the prompt of the agent, the files of
-instructions, the tools, the skills), measured by OpenCode on one
-session per agent, what starting a session costs per agent, and up to
-five recommendations, each with its figure and its setting. The footer
-of the home screen shows the tokens of the last 24 hours and of the last
-5 hours.
+instructions, the tools, the skills, the instructions of OpenCode
+itself), measured by OpenCode on one session per agent and broken down
+into the items of each row (the share of a skill is an estimate from
+the size of its entry in the catalog, marked the same way), what
+starting a session costs per agent, and up to five recommendations, each
+with its figure and its setting. The footer of the home screen shows the
+tokens of the last 24 hours and of the last 5 hours.
 
 Opened from inside a session, the page starts on that conversation
 (its root session and sub-agents) over the last 24 hours, with `all`
@@ -42,20 +44,23 @@ sessions over the last 24 hours.
 Keys in the page: left and right change the period (24 hours, 7 days,
 30 days, plus `all` in a session), `s` switches between this session
 and all sessions, up, down, page up, page down, home and end scroll
-(also `k` and `j`, as in a session), `h` hides the titles and the names
-of the folders, `r` recalculates, `Esc` goes back to the screen you
-came from.
+(also `k` and `j`, as in a session), `h` hides the titles, the names of
+the folders and the paths of the files of instructions, `r` recalculates
+and `Esc` goes back to the screen you came from.
 
 ## How it works
 
 It reads the database of OpenCode read-only. It sends nothing to the
-model and writes nothing into the conversation. When the terminal and
-the server run on the same machine, as in the ordinary install, nothing
-leaves the machine; with a remote server the report travels to the
-terminal as the rest of the data of OpenCode does. The report carries
-the titles and the folder names of the five largest conversations; `h`
-hides them on the page. Built for OpenCode 2.5.0; it ran there on
-2026-12-09.
+model and writes nothing into the conversation. For what every request
+carries, the page also asks OpenCode for its own measurement of the
+context of one session per agent (without the text of that context) and
+for the list of skills. When the terminal and the server run on the same
+machine, as in the ordinary install, nothing leaves the machine; with a
+remote server the report travels to the terminal as the rest of the data
+of OpenCode does. The page shows the titles and the folder names of the
+five largest conversations and, under each file of instructions, its
+folder and its name; `h` hides them. Built for OpenCode 2.5.0; it ran
+there on 2026-12-09.
 
 ## Development
 

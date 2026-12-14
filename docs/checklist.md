@@ -259,17 +259,22 @@ and observation next to each line:
 
 - [ ] `/usage-lens` opens the page (title "usage"; sections "Tokens by agent",
       "Tokens by model", "Largest conversations", "What entered the context",
-      "Cost to start a session", "What to do"); `Esc` goes back; the palette
-      lists "Usage". — date, observation:
+      "What every request carries", "Cost to start a session",
+      "What to do"); `Esc` goes back; the palette lists "Usage". — date,
+      observation:
 - [ ] Left and right change the period (switcher `24 h / 7 d / 30 d`); the
       totals change with it. — date, observation:
 - [ ] Left and right change the period also after the page was scrolled. —
       date, observation:
 - [ ] On 30 days, "What entered the context" shows figures, not "not
       computed for this period". — date, observation:
-- [ ] "What every request carries" shows its line, its note and its rows with
-      their second line; the names of the files of instructions are visible. —
-      date, observation:
+- [ ] "What every request carries" shows its line, its note, a bar and
+      its rows, and under a row its items. Every row has a color of its
+      own, in the bar and in its name. The names of the files of
+      instructions are visible. — date, observation:
+- [ ] Under "Skills list" stand the heaviest skills, each with an
+      approximate sign, and "+N more". With no catalog to read, the row
+      has no items and no number. — date, observation:
 - [ ] Press `h`: the names of the files become codes, and the section does not
       go back to "measuring…". — date, observation:
 - [ ] Press `r`: the section says "measuring…" and comes back with new
@@ -289,6 +294,8 @@ and observation next to each line:
 - [ ] Light theme and dark theme: the text is readable in both (the change
       runs from the palette; no key). — date, observation:
 - [ ] A terminal of 80 columns: one column; of 140: two. — date, observation:
+- [ ] In two columns, "What to do" stands on the left, under "Cost to
+      start a session". — date, observation:
 - [ ] A terminal of 240 columns or more: the page takes the whole width,
       the footer of the keys starts at its left edge, a bar has 20 cells. —
       2026-12-14, rendered without a terminal (the test renderer of OpenTUI
