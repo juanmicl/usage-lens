@@ -583,7 +583,7 @@ export function UsagePage(props: { context: TuiContext; back: () => void; sessio
     if (samples.length === 0) { setStanding(standingOf([], [], value.totals.steps)); return }
     Promise.all([lens.standing(samples), lens.skills()]).then(
       ([usages, skills]) => { if (n === request) setStanding(standingOf(samples, usages, value.totals.steps, skills)) },
-      // No measure: the band shows the sample totals alone, not a wait that never ends.
+      // No measure at all: the band says it is not available, not a wait that never ends.
       () => { if (n === request) setStanding(standingOf(samples, [], value.totals.steps)) },
     )
   }

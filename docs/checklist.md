@@ -330,8 +330,9 @@ skill is an estimate and carries the approximate sign. The two sizes
 were counted on 2026-12-14 in the binary of OpenCode 2.5.1 that is on
 the machine of the owner, and in characters, not in tokens: the fixed
 text of the list is three sentences and its two tags, 435 characters
-with the newlines that join them; an entry is five indented lines, 85
-characters with theirs. They replace two guesses, of 400 and 60.
+with the newlines that join them; an entry adds 85 characters for the
+tags, the indentation and the newlines of its five lines, on top of its
+own id, name and description. They replace two guesses, of 400 and 60.
 
 ### Parity
 

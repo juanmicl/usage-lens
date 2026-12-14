@@ -55,7 +55,8 @@ const validUsage = (u: ContextUsage | undefined): u is ContextUsage =>
   && (u.prompt.tools === undefined || Array.isArray(u.prompt.tools))
 const isPart = (p: ContextPart): boolean => !!p && typeof p.label === "string" && typeof p.source === "string"
 
-// The fixed text of the list of skills, and one entry of the catalog, in
+// The fixed text of the list of skills, and what one entry of the catalog adds
+// around its id, name and description (its tags, indentation and newlines), in
 // characters counted in the template of OpenCode 2.5.1, not tokens, so the
 // split stays an estimate; the count is written in docs/checklist.md. The
 // rest of core/skill-guidance is fixed guidance, kept out of the split so
