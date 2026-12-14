@@ -78,8 +78,9 @@ export function createLens(client: unknown, directory?: string): Lens {
         const skillApi = (client as { skill?: unknown } | null)?.skill as { list?: unknown } | undefined
         const list = skillApi?.list
         if (typeof list !== "function") return []
-        // The SDK leaves this endpoint's answer wrapped: it is the raw
-        // { location, data } envelope (an older server answers a bare array).
+        // The SDK of 2.5.0 declares this endpoint's answer as the raw
+        // { location, data } envelope; a bare array is read too, as a
+        // tolerance.
         const raw = (await Reflect.apply(list, skillApi, directory ? [{ location: { directory } }] : [])) as unknown
         const items = Array.isArray(raw) ? raw : Array.isArray((raw as { data?: unknown } | null)?.data) ? (raw as { data: unknown[] }).data : []
         return items
@@ -93,25 +94,30 @@ export function createLens(client: unknown, directory?: string): Lens {
       }
     },
     standing: async (samples) => {
-      // The experimental endpoint of the context is not on the public surface of
-      // the client: read it through a cast, as rpc above.
-      const session = (client as { experimental?: { session?: unknown } | null } | null)?.experimental?.session as
-        | { contextUsage?: (this: unknown, input: { sessionID: string; topItems: number }) => Promise<unknown> }
-        | undefined
-      const { contextUsage } = session ?? {}
-      if (typeof contextUsage !== "function") return samples.map(() => undefined)
-      return Promise.all(
-        samples.map(async (sample) => {
-          try {
-            // No options: this call takes no location. The SDK unwraps the { data }
-            // envelope of the answer itself.
-            const usage = await Reflect.apply(contextUsage, session, [{ sessionID: sample.sessionId, topItems: 1 }])
-            return isUsage(usage) ? usage : undefined
-          } catch {
-            return undefined
-          }
-        }),
-      )
+      try {
+        // The experimental endpoint of the context is not on the public surface of
+        // the client: read it through a cast, as rpc above.
+        const session = (client as { experimental?: { session?: unknown } | null } | null)?.experimental?.session as
+          | { contextUsage?: (this: unknown, input: { sessionID: string; topItems: number }) => Promise<unknown> }
+          | undefined
+        const { contextUsage } = session ?? {}
+        if (typeof contextUsage !== "function") return samples.map(() => undefined)
+        return Promise.all(
+          samples.map(async (sample) => {
+            try {
+              // No options: this call takes no location. The SDK unwraps the { data }
+              // envelope of the answer itself.
+              const usage = await Reflect.apply(contextUsage, session, [{ sessionID: sample.sessionId, topItems: 1 }])
+              return isUsage(usage) ? usage : undefined
+            } catch {
+              return undefined
+            }
+          }),
+        )
+      } catch {
+        // Whatever the client is, standing answers: the page shows what it measured.
+        return samples.map(() => undefined)
+      }
     },
   }
 }

@@ -581,7 +581,11 @@ export function UsagePage(props: { context: TuiContext; back: () => void; sessio
   const measure = (n: number, value: Report) => {
     const samples = standingSamples(value.byAgent)
     if (samples.length === 0) { setStanding(standingOf([], [], value.totals.steps)); return }
-    Promise.all([lens.standing(samples), lens.skills()]).then(([usages, skills]) => { if (n === request) setStanding(standingOf(samples, usages, value.totals.steps, skills)) })
+    Promise.all([lens.standing(samples), lens.skills()]).then(
+      ([usages, skills]) => { if (n === request) setStanding(standingOf(samples, usages, value.totals.steps, skills)) },
+      // No measure: the band shows the sample totals alone, not a wait that never ends.
+      () => { if (n === request) setStanding(standingOf(samples, [], value.totals.steps)) },
+    )
   }
   // A new period or scope clears the page first: no old numbers under a new label.
   const turn = (dir: 1 | -1) => {

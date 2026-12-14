@@ -142,6 +142,10 @@ describe("the standing cost through the real client", () => {
       expect(await lens.standing(samples.slice(0, 1))).toEqual([undefined])
     }
   })
+  it("answers undefined for a client that refuses to say what it is", async () => {
+    const lens = createLens({ get experimental() { throw new Error("boom") } } as unknown as object)
+    expect(await lens.standing(samples.slice(0, 1))).toEqual([undefined])
+  })
   it("asks nothing with no sample, and answers undefined with no call to make", async () => {
     const requests: Recorded[] = []
     expect(await createLens(routingClient(requests, (path) => usagePayload(path))).standing([])).toEqual([])
