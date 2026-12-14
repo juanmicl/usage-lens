@@ -11,8 +11,8 @@ import { Index, Match, Show, Switch, batch, createMemo, createSignal, onCleanup,
 import { PERIODS, SESSION_PERIODS, type Recommendation, type Report, type ReportPeriod, type ReportSession, type Share, type Tokens } from "../shared/contract"
 import { fmt, pct } from "../shared/format"
 import { createLens, errorCode } from "./client"
-import { standingLabel, standingNote, standingOf, standingSamples, type Standing, type StandingRow } from "./standing"
-import { barText, colorIndex, cutEnd, errorText, formatRange, helpText, layoutFor, nextPeriod, shadeOf, stackedWidths, visibleProject, visibleTitle, type Layout } from "./view"
+import { standingLabel, standingNote, standingOf, standingSamples, STANDING_ROW_NAMES, type Standing, type StandingRow } from "./standing"
+import { barText, colorIndex, cutEnd, errorText, formatRange, helpText, huePlaces, layoutFor, nextPeriod, shadeOf, stackedWidths, visibleProject, visibleTitle, type Layout } from "./view"
 
 type TuiContext = Plugin.Context
 type Theme = TuiContext["theme"]
@@ -42,9 +42,23 @@ const paletteOf = (t: Theme): Palette => ({
 
 // The color of a row: the hue of the categorical palette of the theme that its
 // name picks, in the shade that reads on the background. The same name, the
-// same color: in every table, on every period, in every session.
+// same color: in every table outside the band of the standing cost, on every
+// period, in every session.
 const colorOf = (p: Palette, name: string) => {
   const hue = p.categorical[colorIndex(name, p.categorical.length)]
+  return hue === undefined ? p.base : shadeOf(hue, p.back, p.base)
+}
+
+// The color of a row of the band of the standing cost, in its segment and in
+// its name: the hue it holds among the six rows (a hash of the name alone made
+// two of them one color, next to each other in the bar). The places come from
+// the closed list of the rows, never from the rows on screen, so a row keeps
+// its color whatever is shown. A row left without a hue of its own, in a
+// palette with fewer hues than rows, takes the base color: it is still not the
+// color of the row it would share one with.
+const standingColorOf = (p: Palette, name: string): RGBA => {
+  const place = huePlaces(STANDING_ROW_NAMES, p.categorical.length)[STANDING_ROW_NAMES.indexOf(name)]
+  const hue = place === undefined || place < 0 ? undefined : p.categorical[place]
   return hue === undefined ? p.base : shadeOf(hue, p.back, p.base)
 }
 
@@ -159,13 +173,13 @@ function Bar(props: { p: () => Palette; part: number; color: () => RGBA; cells: 
   )
 }
 
-/** A table of one column of the page: the name takes the width the other cells leave, in the color of its name; the figures sit right-aligned under `head`, in the base color. With `bar` and `cells`, a bar of `cells` cells stands before the figure at that place, filled by the part of the row. */
-function Table(props: { p: () => Palette; head: string[]; rows: Row[]; empty: string; w?: number[]; gap?: number; bar?: number; cells?: number; rowGap?: number }) {
+/** A table of one column of the page: the name takes the width the other cells leave, in the color of its name; the figures sit right-aligned under `head`, in the base color. With `bar` and `cells`, a bar of `cells` cells stands before the figure at that place, filled by the part of the row. With `color`, how a name picks its color; `colorOf` otherwise. */
+function Table(props: { p: () => Palette; head: string[]; rows: Row[]; empty: string; w?: number[]; gap?: number; bar?: number; cells?: number; rowGap?: number; color?: typeof colorOf }) {
   if (props.rows.length === 0) return <Line p={props.p} parts={[[props.empty, "muted"]]} />
   const w = props.w ?? widths(props.head, props.rows)
   const cells = props.cells ?? 0
   const line = (name: string, figures: string[], part: number | undefined, tone: "muted" | "base", colorKey = name, indent = 0) => {
-    const color = () => colorOf(props.p(), colorKey)
+    const color = () => (props.color ?? colorOf)(props.p(), colorKey)
     // The bar before the figure at `bar`, or at the end of the row when `bar` is past the last one. The heading and child rows leave the place blank.
     const slot = () => (tone === "base" ? <Bar p={props.p} part={part ?? 0} color={color} cells={cells} /> : <text flexShrink={0} fg={props.p().muted}>{" ".repeat(cells)}</text>)
     const wanted = (i: number) => props.bar === i && cells > 0
@@ -304,7 +318,7 @@ function StackedBar(props: { p: () => Palette; rows: Standing["rows"]; width: nu
     <box flexDirection="row" width="100%" minWidth={0} overflow="hidden" onSizeChange={function (this: BoxRenderable) { setRoom(this.width) }}>
       <text wrapMode="none">
         <Index each={props.rows}>
-          {(row, i) => <span style={{ fg: colorOf(props.p(), row().name) }}>{"█".repeat(cells()[i] ?? 0)}</span>}
+          {(row, i) => <span style={{ fg: standingColorOf(props.p(), row().name) }}>{"█".repeat(cells()[i] ?? 0)}</span>}
         </Index>
       </text>
     </box>
@@ -349,7 +363,7 @@ function StandingSection(props: { p: () => Palette; s: Standing | null; hidden: 
     const mark = s.estimated ? " ≈" : ""
     return s.rows.map((row) => ({
       name: row.count !== undefined ? `${row.name} (${row.count})` : row.name,
-      // Hash `row.name` ("Tools"), not "Tools (13)", so the row color stays matched to its StackedBar segment.
+      // The color is looked up by `row.name` ("Tools"), not "Tools (13)": the same key as its segment in the StackedBar.
       colorKey: row.name,
       figures: [`${fmt(row.perRequest)}${mark}`, `${fmt(row.inPeriod)}${mark}`, pct(row.part)],
       part: row.part,
@@ -371,7 +385,7 @@ function StandingSection(props: { p: () => Palette; s: Standing | null; hidden: 
           <StackedBar p={props.p} rows={props.s.rows} width={props.width} />
           {/* Drawn again when `h` is pressed, for the second line names the files: six rows are cheaper to draw again than to measure again. */}
           <Show when={props.hidden ? "hidden" : "shown"} keyed>
-            {(mode: string) => <Table p={props.p} head={STANDING_HEAD} rows={rows(mode === "hidden")} rowGap={1} empty="" />}
+            {(mode: string) => <Table p={props.p} head={STANDING_HEAD} rows={rows(mode === "hidden")} rowGap={1} color={standingColorOf} empty="" />}
           </Show>
         </box>
       )}

@@ -21,6 +21,9 @@ export const STANDING_LIMIT = 6
 const ROW_KEYS: RowKey[] = ["agent", "instructions", "tools", "skills", "codemode", "other"]
 const ROW_NAMES: Record<RowKey, string> = { agent: "Agent prompt", instructions: "Instructions", tools: "Tools", skills: "Skills list", codemode: "Code Mode and MCP", other: "Other" }
 
+/** The names of the six rows, in the order of `ROW_KEYS`: the band gives each a hue over this closed list, so that a row keeps its color whatever rows are shown. */
+export const STANDING_ROW_NAMES: readonly string[] = ROW_KEYS.map((key) => ROW_NAMES[key])
+
 /** The samples the page measures on: the agents with the most steps, six at most, in that order. */
 export function standingSamples(byAgent: Share[]): StandingSample[] {
   return (

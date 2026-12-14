@@ -122,6 +122,18 @@ export function colorIndex(name: string, size: number): number {
   return size > 0 ? hash % size : 0
 }
 
+/** The place of each of `names` in a palette of `size` hues: each starts where its name hashes to and moves to the next free hue, so that no two share one while the palette has a hue for each. The places depend on the list and its order alone: give it the closed list, then take those of the names shown. `-1` for a name left without a hue of its own, or with no hue at all: the one that draws it tells it apart another way. */
+export function huePlaces(names: readonly string[], size: number): number[] {
+  const taken = new Set<number>()
+  return names.map((name) => {
+    let place = colorIndex(name, size)
+    while (taken.has(place) && taken.size < size) place = (place + 1) % size
+    const own = size > 0 && !taken.has(place)
+    taken.add(place)
+    return own ? place : -1
+  })
+}
+
 type RGB = { readonly r: number; readonly g: number; readonly b: number }
 // The shades of a hue, the nearest to the vivid 400 first: what the host gives its agent names.
 const STEPS = [400, 300, 500, 200, 600, 100, 700, 800, 900]

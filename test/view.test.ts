@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
-import { HELP, barText, colorIndex, cutEnd, errorText, formatRange, helpText, layoutFor, nextPeriod, shadeOf, stackedWidths, visibleFile, visibleProject, visibleTitle, widgetText } from "../src/tui/view"
+import { HELP, barText, colorIndex, cutEnd, errorText, formatRange, helpText, huePlaces, layoutFor, nextPeriod, shadeOf, stackedWidths, visibleFile, visibleProject, visibleTitle, widgetText } from "../src/tui/view"
 import { SESSION_PERIODS, type Summary } from "../src/shared/contract"
+import { STANDING_ROW_NAMES } from "../src/tui/standing"
 describe("view", () => {
   it("walks the periods in a circle", () => {
     expect(nextPeriod("24h", 1)).toBe("7d"); expect(nextPeriod("30d", 1)).toBe("24h"); expect(nextPeriod("24h", -1)).toBe("30d")
@@ -124,6 +125,25 @@ describe("view", () => {
     // A few names known to differ in the five colors of the theme of OpenCode, and in six.
     expect(new Set(["build", "explore", "general", "opencode"].map((n) => colorIndex(n, 5))).size).toBe(4)
     expect(new Set(["build", "explore", "plan", "general"].map((n) => colorIndex(n, 6))).size).toBe(4)
+  })
+
+  // The band of the standing cost: six rows, a hue of its own for each while the palette has one for each.
+  it("gives the six rows of the band a hue of their own for every palette that has a hue for each", () => {
+    expect([...STANDING_ROW_NAMES]).toEqual(["Agent prompt", "Instructions", "Tools", "Skills list", "Code Mode and MCP", "Other"])
+    for (let size = 6; size <= 16; size++) {
+      const places = huePlaces(STANDING_ROW_NAMES, size)
+      expect(new Set(places).size, String(size)).toBe(6)
+      for (const place of places) { expect(place, String(size)).toBeGreaterThanOrEqual(0); expect(place, String(size)).toBeLessThan(size) }
+    }
+    // Without the move, "Agent prompt" and "Code Mode and MCP" hash to one hue in ten: the first of the list keeps it, the second takes the next free one.
+    expect(colorIndex("Agent prompt", 10)).toBe(colorIndex("Code Mode and MCP", 10))
+    expect(huePlaces(STANDING_ROW_NAMES, 10)).toEqual([3, 7, 5, 2, 4, 6])
+  })
+  it("leaves the last of the list without a hue of its own where the palette has fewer hues than rows, and every row with no hue at all", () => {
+    expect(huePlaces(STANDING_ROW_NAMES, 5)).toEqual([3, 2, 0, 4, 1, -1])   // the five colors of the theme of OpenCode: Other is the one left
+    expect(huePlaces(STANDING_ROW_NAMES, 1)).toEqual([0, -1, -1, -1, -1, -1])
+    expect(huePlaces(STANDING_ROW_NAMES, 0)).toEqual([-1, -1, -1, -1, -1, -1])
+    expect(huePlaces([], 8)).toEqual([])
   })
 
   // Colors as the theme of OpenCode declares them (0..1 per channel, as RGBA): the steps of a hue, in the dark and in the light.
