@@ -55,10 +55,13 @@ const validUsage = (u: ContextUsage | undefined): u is ContextUsage =>
   && (u.prompt.tools === undefined || Array.isArray(u.prompt.tools))
 const isPart = (p: ContextPart): boolean => !!p && typeof p.label === "string" && typeof p.source === "string"
 
-// One <skill> entry of the catalog costs its id, name and description plus its
-// tags and whitespace; the rest of core/skill-guidance is fixed guidance, kept
-// out of the split so no skill is over-attributed it.
-const SKILL_OVERHEAD_CHARS = 400
+// The fixed text of the list of skills, and one entry of the catalog, in
+// characters counted in the template of OpenCode 2.5.1, not tokens, so the
+// split stays an estimate; the count is written in docs/checklist.md. The
+// rest of core/skill-guidance is fixed guidance, kept out of the split so
+// no skill is over-attributed it.
+const SKILL_OVERHEAD_CHARS = 435
+const SKILL_ENTRY_CHARS = 85
 
 /** The share of `sum` that each skill of the catalog takes, by the size of its entry, heaviest first, three at most. Only what OpenCode advertises takes a share: it omits skills without a description, or with `autoinvoke: false`, from `<available_skills>`. */
 function skillSplit(sum: number, skills: readonly SkillEntry[]): { names: StandingName[]; count?: number } {
@@ -69,7 +72,7 @@ function skillSplit(sum: number, skills: readonly SkillEntry[]): { names: Standi
     && typeof s.description === "string" && s.description.trim() !== "",
   )
   if (valid.length === 0) return { names: [] }
-  const entries = valid.map((s) => ({ label: s.id || s.name, weight: (s.id?.length ?? 0) + (s.name?.length ?? 0) + (s.description?.length ?? 0) + 60 }))
+  const entries = valid.map((s) => ({ label: s.id || s.name, weight: (s.id?.length ?? 0) + (s.name?.length ?? 0) + (s.description?.length ?? 0) + SKILL_ENTRY_CHARS }))
   const totalChars = SKILL_OVERHEAD_CHARS + entries.reduce((t, e) => t + e.weight, 0)
   return {
     // Array#sort is stable: ties keep the order of the catalog.
