@@ -447,7 +447,7 @@ function OneColumn(props: { p: () => Palette; r: Report; standing: Standing | nu
   )
 }
 
-/** The sections in two balanced columns (3×3), with the standing cost as a full-width band below. */
+/** The sections in two columns: agent, conversations, cost and advice on the left; model and sources on the right; a bar between; the standing cost as a full-width band below. */
 function TwoColumns(props: { p: () => Palette; r: Report; standing: Standing | null; hidden: boolean; cells: number; width: number }) {
   const column = (children: JSX.Element) => (
     <box flexDirection="column" flexGrow={1} flexBasis={0} minWidth={0} rowGap={1}>{children}</box>
@@ -461,6 +461,7 @@ function TwoColumns(props: { p: () => Palette; r: Report; standing: Standing | n
             <Shares p={props.p} title="Tokens by agent" rows={props.r.byAgent} gap={1} cells={props.cells} />
             {props.r.session === undefined ? <Conversations p={props.p} r={props.r} hidden={props.hidden} /> : null}
             <FixedCost p={props.p} r={props.r} />
+            <Advice p={props.p} list={props.r.recommendations} />
           </>,
         )}
         <box marginLeft={2} border={["left"]} borderColor={props.p().border} customBorderChars={BAR} paddingLeft={2} />
@@ -468,7 +469,6 @@ function TwoColumns(props: { p: () => Palette; r: Report; standing: Standing | n
           <>
             <Shares p={props.p} title="Tokens by model" rows={props.r.byModel} gap={1} cells={props.cells} />
             <Sources p={props.p} r={props.r} cells={props.cells} />
-            <Advice p={props.p} list={props.r.recommendations} />
           </>,
         )}
       </box>
