@@ -129,15 +129,15 @@ describe("view", () => {
 
   // The band of the standing cost: six rows, a hue of its own for each while the palette has one for each.
   it("gives the six rows of the band a hue of their own for every palette that has a hue for each", () => {
-    expect([...STANDING_ROW_NAMES]).toEqual(["Agent prompt", "Instructions", "Tools", "Skills list", "Code Mode and MCP", "Other"])
+    expect([...STANDING_ROW_NAMES]).toEqual(["Agent prompt", "Instructions", "Tools", "Skills list", "OpenCode instructions", "Other"])
     for (let size = 6; size <= 16; size++) {
       const places = huePlaces(STANDING_ROW_NAMES, size)
       expect(new Set(places).size, String(size)).toBe(6)
       for (const place of places) { expect(place, String(size)).toBeGreaterThanOrEqual(0); expect(place, String(size)).toBeLessThan(size) }
     }
-    // Without the move, "Agent prompt" and "Code Mode and MCP" hash to one hue in ten: the first of the list keeps it, the second takes the next free one.
-    expect(colorIndex("Agent prompt", 10)).toBe(colorIndex("Code Mode and MCP", 10))
-    expect(huePlaces(STANDING_ROW_NAMES, 10)).toEqual([3, 7, 5, 2, 4, 6])
+    // Without the move, "OpenCode instructions" and "Other" hash to one hue in ten: the first of the list keeps it, the second takes the next free one.
+    expect(colorIndex("OpenCode instructions", 10)).toBe(colorIndex("Other", 10))
+    expect(huePlaces(STANDING_ROW_NAMES, 10)).toEqual([3, 7, 5, 2, 6, 8])
   })
   it("leaves the last of the list without a hue of its own where the palette has fewer hues than rows, and every row with no hue at all", () => {
     expect(huePlaces(STANDING_ROW_NAMES, 5)).toEqual([3, 2, 0, 4, 1, -1])   // the five colors of the theme of OpenCode: Other is the one left
