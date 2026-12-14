@@ -12,7 +12,9 @@ export function nextPeriod(p: ReportPeriod, dir: 1 | -1, periods: readonly Repor
 // The layout of the page by the width of the terminal: two columns fit from
 // one hundred characters. A bar has eight cells in general, fewer where a
 // column of the page is tight so that the names keep room, none where there is
-// none. No figure is ever given up for one.
+// none, and more on a wide terminal, where a column has room to spare: twelve
+// from 150, sixteen from 180, twenty from 240, and no more past it. No figure
+// is ever given up for one.
 export type Layout = { readonly columns: 1 | 2; readonly cells: number }
 const LAYOUTS: [from: number, layout: Layout][] = [
   [0, { columns: 1, cells: 0 }],
@@ -21,6 +23,9 @@ const LAYOUTS: [from: number, layout: Layout][] = [
   [100, { columns: 2, cells: 4 }],
   [115, { columns: 2, cells: 6 }],
   [120, { columns: 2, cells: 8 }],
+  [150, { columns: 2, cells: 12 }],
+  [180, { columns: 2, cells: 16 }],
+  [240, { columns: 2, cells: 20 }],
 ]
 
 /** The layout of a terminal `width` columns wide: that of the last row of `LAYOUTS` which begins at a width it has. The same layout is always the same object, so that what depends on it is drawn again when it changes, and then only. */

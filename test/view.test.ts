@@ -160,14 +160,20 @@ describe("view", () => {
     expect(cutEnd("😀😀😀😀", 3)).toBe("😀😀…")                  // by characters, not by the units of UTF-16
   })
   it("lays the page out by the width: the columns, and the cells of a bar", () => {
-    const widths = [[45, 1, 0], [52, 1, 4], [59, 1, 4], [60, 1, 8], [99, 1, 8], [100, 2, 4], [114, 2, 4], [115, 2, 6], [119, 2, 6], [120, 2, 8], [140, 2, 8]] as const
+    const widths = [[45, 1, 0], [52, 1, 4], [59, 1, 4], [60, 1, 8], [99, 1, 8], [100, 2, 4], [114, 2, 4], [115, 2, 6], [119, 2, 6], [120, 2, 8], [140, 2, 8], [149, 2, 8], [150, 2, 12], [179, 2, 12], [180, 2, 16], [239, 2, 16], [240, 2, 20], [340, 2, 20]] as const
     for (const [width, columns, cells] of widths) { expect(layoutFor(width).columns, String(width)).toBe(columns); expect(layoutFor(width).cells, String(width)).toBe(cells) }
     // The same layout is the same object: the tables are drawn again when it changes, and then only.
     expect(layoutFor(100)).toBe(layoutFor(114))
     expect(layoutFor(114)).not.toBe(layoutFor(115))
     expect(layoutFor(115)).toBe(layoutFor(119))
     expect(layoutFor(119)).not.toBe(layoutFor(120))
-    expect(layoutFor(120)).toBe(layoutFor(400))
+    expect(layoutFor(120)).toBe(layoutFor(149))
+    expect(layoutFor(149)).not.toBe(layoutFor(150))
+    expect(layoutFor(150)).toBe(layoutFor(179))
+    expect(layoutFor(179)).not.toBe(layoutFor(180))
+    expect(layoutFor(180)).toBe(layoutFor(239))
+    expect(layoutFor(239)).not.toBe(layoutFor(240))
+    expect(layoutFor(240)).toBe(layoutFor(400))
     expect(layoutFor(0)).toBe(layoutFor(51))
   })
   it("gives a shade that keeps 3:1 whenever the hue has one", () => {

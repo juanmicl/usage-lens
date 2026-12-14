@@ -289,6 +289,13 @@ and observation next to each line:
 - [ ] Light theme and dark theme: the text is readable in both (the change
       runs from the palette; no key). — date, observation:
 - [ ] A terminal of 80 columns: one column; of 140: two. — date, observation:
+- [ ] A terminal of 240 columns or more: the page takes the whole width,
+      the footer of the keys starts at its left edge, a bar has 20 cells. —
+      2026-12-14, rendered without a terminal (the test renderer of OpenTUI
+      on Bun 1.3.14, a build of this change, an invented report): at 240 × 80
+      the page runs from column 3 to 238 and the footer starts at column 3;
+      at 340 a name of four or five characters stands 117 to 119 blank cells
+      from its first figure.
 - [ ] A long title or name is cut and the figures stay in place. — date,
       observation:
 - [ ] A period with no steps (optional: it needs an instance of its own;
