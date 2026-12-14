@@ -16,8 +16,6 @@ import { barText, colorIndex, cutEnd, errorText, formatRange, helpText, layoutFo
 type TuiContext = Plugin.Context
 type Theme = TuiContext["theme"]
 
-// The page never grows past this width: two wider columns are hard to read across.
-const MAX_WIDTH = 120
 const SHORT: Record<ReportPeriod, string> = { "24h": "24 h", "7d": "7 d", "30d": "30 d", all: "all" }
 const PENDING: Record<ReportPeriod, string> = {
   "24h": "Reading the last 24 hours…",
@@ -534,9 +532,9 @@ export function UsagePage(props: { context: TuiContext; back: () => void; sessio
 
   return (
     <box width="100%" height="100%" flexDirection="column">
-      <scrollbox flexGrow={1} minHeight={0} contentOptions={{ alignItems: "center" }} ref={(el: ScrollBoxRenderable) => (scroll = el)}>
-        {/* The column of the page: the width of the terminal up to a limit, two cells from each edge. */}
-        <box width="100%" maxWidth={MAX_WIDTH} flexDirection="column" paddingLeft={2} paddingRight={2} paddingTop={1} paddingBottom={1}>
+      <scrollbox flexGrow={1} minHeight={0} ref={(el: ScrollBoxRenderable) => (scroll = el)}>
+        {/* The page takes the whole width of the terminal, two cells from each edge like the footer of the keys under it: a capped column in the middle left a wide terminal with empty margins. */}
+        <box width="100%" flexDirection="column" paddingLeft={2} paddingRight={2} paddingTop={1} paddingBottom={1}>
           {/* The notice of the keys, unless an error is on the page: that one stands alone, as the brief asks. */}
           <Show when={code() === null && keysNote()} keyed>
             {(note: string) => <Line p={palette} wrap parts={[[note, "error"]]} />}
