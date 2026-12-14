@@ -54,13 +54,15 @@ It reads the database of OpenCode read-only. It sends nothing to the
 model and writes nothing into the conversation. For what every request
 carries, the page also asks OpenCode for its own measurement of the
 context of one session per agent (without the text of that context) and
-for the list of skills. When the terminal and the server run on the same
-machine, as in the ordinary install, nothing leaves the machine; with a
-remote server the report travels to the terminal as the rest of the data
-of OpenCode does. The page shows the titles and the folder names of the
-five largest conversations and, under each file of instructions, its
-folder and its name; `h` hides them. Built for OpenCode 2.5.0; it ran
-there on 2026-12-09.
+for the list of skills. That answer carries the content and the path of
+every skill; the page keeps only their id, their name, their
+description and their `autoinvoke` flag. When the terminal and the
+server run on the same machine, as in the ordinary install, nothing
+leaves the machine; with a remote server the report travels to the
+terminal as the rest of the data of OpenCode does. The page shows the
+titles and the folder names of the five largest conversations and,
+under each file of instructions, its folder and its name; `h` hides
+them. Built for OpenCode 2.5.0; it ran there on 2026-12-09.
 
 ## Development
 

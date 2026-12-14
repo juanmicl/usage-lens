@@ -33,7 +33,7 @@ The tests run on Node 24; Node 22.13 is the floor.
 - No title of a conversation, no folder and no path of yours in a
   fixture: invented ones.
 - The page keeps every figure and every column from 80 to 140 columns,
-  and `h` hides every name it shows.
+  and `h` hides every title, folder and path that the page shows.
 
 Pull requests written with an AI agent are welcome. Review and test what
 you send as if you had written it.
