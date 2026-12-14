@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { rowKeyOf, standingDetail, standingHeadline, standingLabel, standingNote, standingOf, standingSamples, standingSkillsNote, type ContextPart, type ContextUsage, type RowKey, type SkillEntry, type Standing, type StandingSample } from "../src/tui/standing"
+import { rowKeyOf, standingLabel, standingNote, standingOf, standingSamples, standingSkillsNote, type ContextPart, type ContextUsage, type RowKey, type SkillEntry, type Standing, type StandingSample } from "../src/tui/standing"
 import type { Share } from "../src/shared/contract"
 
 describe("standing", () => {
@@ -65,10 +65,9 @@ describe("standing", () => {
     expect(s.rows[0]).toMatchObject({ key: "other", inPeriod: 7 })
     expect(s.inPeriod).toBe(7)
   })
-  it("reads the answer of OpenCode as estimated, and says so", () => {
+  it("reads the answer of OpenCode as estimated", () => {
     const s = standingOf([A], [usage("estimated", usageA.prompt.system, [])], 3)
     expect(s.estimated).toBe(true)
-    expect(standingHeadline(s)).toMatch(/ ≈$/)
     expect(standingOf([A], [{ prompt: { system: usageA.prompt.system, tools: [] } }], 3).estimated).toBe(true)
   })
   it("gives zeros, and no NaN, with nothing measured", () => {
@@ -87,18 +86,9 @@ describe("standing", () => {
     const s = standingOf([A, B], [undefined, usageB], 4)
     expect(rowOf(s, "tools").count).toBe(2)
   })
-  it("writes the line, the note and the second line of each row", () => {
-    const s = standingOf([A, B], [usageA, usageB], 10)
-    expect(standingHeadline(s)).toBe("285.3 tokens in every request · 1.14k in the period")
-    expect(standingNote(s)).toBe("Measured on 2 agents, 40.0 % of the steps, as the context stands now.")
+  it("writes the note of the band", () => {
+    expect(standingNote(standingOf([A, B], [usageA, usageB], 10))).toBe("Measured on 2 agents, 40.0 % of the steps, as the context stands now.")
     expect(standingNote(standingOf([A], [usageA], 3))).toBe("Measured on 1 agent, 100.0 % of the steps, as the context stands now.")
-    expect(standingDetail(rowOf(s, "agent"), false)).toBe("orchestrator 300 · build 20")
-    expect(standingDetail(rowOf(s, "instructions"), false)).toBe("alpha/AGENTS.md 600")
-    expect(standingDetail(rowOf(s, "tools"), false)).toBe("1 tool · heaviest (per req): shell 50")
-    expect(standingDetail(rowOf(s, "skills"), false)).toBe("")
-    expect(standingDetail(rowOf(s, "other"), false)).toBe("environment 36")
-    expect(standingDetail(rowOf(s, "instructions"), true)).toMatch(/^file #[0-9a-f]{6} 600$/)
-    expect(standingDetail(standingOf([B], [usage("live", [part("codemode", "core/codemode", 907), part("mcp-guidance", "core/mcp-guidance", 622)], [])], 1).rows[0], false)).toBe("codemode 907 · mcp-guidance 622")
   })
   it("formats item labels by row kind and masks instruction paths when hidden", () => {
     expect(standingLabel("agent", "Agent prompt: orchestrator", false)).toBe("orchestrator")

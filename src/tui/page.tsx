@@ -383,7 +383,7 @@ function StandingSection(props: { p: () => Palette; s: Standing | null; hidden: 
             <Line p={props.p} wrap parts={[[standingNote(props.s), "muted"]]} />
           </box>
           <StackedBar p={props.p} rows={props.s.rows} width={props.width} />
-          {/* Drawn again when `h` is pressed, for the second line names the files: six rows are cheaper to draw again than to measure again. */}
+          {/* Drawn again when `h` is pressed, for the nested rows name the files: six rows are cheaper to draw again than to measure again. */}
           <Show when={props.hidden ? "hidden" : "shown"} keyed>
             {(mode: string) => <Table p={props.p} head={STANDING_HEAD} rows={rows(mode === "hidden")} rowGap={1} color={standingColorOf} empty="" />}
           </Show>

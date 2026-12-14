@@ -3,7 +3,7 @@
 // drawing, no SDK.
 
 import type { Share } from "../shared/contract"
-import { fmt, pct } from "../shared/format"
+import { pct } from "../shared/format"
 import { visibleFile } from "./view"
 
 export type ContextPart = { label: string; source: string; tokens: number }
@@ -99,7 +99,7 @@ export function standingOf(samples: readonly StandingSample[], usages: readonly 
       const key = rowKeyOf(p.source)
       const tokens = tokensOf(p) * steps
       period.set(key, (period.get(key) ?? 0) + tokens)
-      // The names of `tools` and `skills` come from elsewhere: the tools of the lead sample, and none at all.
+      // The names of `tools` come from elsewhere, the tools of the lead sample; those of `skills` come from the split by the catalog (`skillSplit`).
       if (key !== "tools" && key !== "skills" && tokens > 0) {
         const names = byLabel.get(key) ?? new Map<string, number>()
         names.set(p.label, (names.get(p.label) ?? 0) + tokens)
@@ -142,12 +142,7 @@ export function standingOf(samples: readonly StandingSample[], usages: readonly 
   return { rows, perRequest: coveredSteps > 0 ? inPeriod / coveredSteps : 0, inPeriod, agents, coveredSteps, totalSteps, estimated }
 }
 
-/** The line above the table: the cost of a request and of the period, with a mark when OpenCode estimated the counts. */
-export function standingHeadline(s: Standing): string {
-  return `${fmt(s.perRequest)} tokens in every request · ${fmt(s.inPeriod)} in the period${s.estimated ? " ≈" : ""}`
-}
-
-/** The line under the headline: on whom it was measured, and how much of the period that covers. */
+/** The note of the band: on whom it was measured, and how much of the period that covers. */
 export function standingNote(s: Standing): string {
   return `Measured on ${s.agents} agent${s.agents === 1 ? "" : "s"}, ${pct(s.totalSteps > 0 ? s.coveredSteps / s.totalSteps : 0)} of the steps, as the context stands now.`
 }
@@ -162,13 +157,4 @@ export function standingSkillsNote(s: Standing): string | undefined {
 /** How one item under a standing row is named: strips "Agent prompt: " on agents and masks instruction paths under `hidden`. */
 export function standingLabel(key: RowKey, label: string, hidden: boolean): string {
   return key === "agent" ? label.replace(/^Agent prompt: /, "") : key === "instructions" ? visibleFile(label, hidden) : label
-}
-
-/** The second line of a row: its names with their tokens, or for the tools their count and the heaviest ones. */
-export function standingDetail(row: StandingRow, hidden: boolean): string {
-  if (row.key === "skills") return ""
-  const names = row.names.map((n) => `${standingLabel(row.key, n.label, hidden)} ${fmt(n.tokens)}`)
-  if (row.key !== "tools") return names.join(" · ")
-  const head = `${row.count ?? 0} tool${row.count === 1 ? "" : "s"}`
-  return names.length > 0 ? `${head} · heaviest (per req): ${names.join(", ")}` : head
 }
