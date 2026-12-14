@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { rowKeyOf, standingDetail, standingHeadline, standingLabel, standingNote, standingOf, standingSamples, type ContextPart, type ContextUsage, type RowKey, type SkillEntry, type Standing, type StandingSample } from "../src/tui/standing"
+import { rowKeyOf, standingDetail, standingHeadline, standingLabel, standingNote, standingOf, standingSamples, standingSkillsNote, type ContextPart, type ContextUsage, type RowKey, type SkillEntry, type Standing, type StandingSample } from "../src/tui/standing"
 import type { Share } from "../src/shared/contract"
 
 describe("standing", () => {
@@ -129,6 +129,11 @@ describe("the split of the skills row", () => {
     expect(row.count).toBe(4)
     // The fixed guidance preamble stays out of the split.
     expect(row.names.reduce((t, n) => t + n.tokens, 0)).toBeLessThan(row.inPeriod)
+  })
+  it("says that the share of each skill is an estimate only when the row is split", () => {
+    expect(standingSkillsNote(standingOf([B], [usage(400)], 1, [skill("alpha", "Alpha", "does things")]))).toBe("Per skill, estimated from the size of its entry in the catalog; the fixed guidance is left out.")
+    expect(standingSkillsNote(standingOf([B], [usage(400)], 1))).toBeUndefined()
+    expect(standingSkillsNote(standingOf([], [], 0))).toBeUndefined()
   })
   it("ties of equal entry size keep the order of the catalog", () => {
     const row = standingOf([B], [usage(100)], 1, [skill("aa", "X", "d1"), skill("bb", "Y", "d2")]).rows.find((r) => r.key === "skills")!

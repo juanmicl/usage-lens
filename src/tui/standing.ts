@@ -152,6 +152,13 @@ export function standingNote(s: Standing): string {
   return `Measured on ${s.agents} agent${s.agents === 1 ? "" : "s"}, ${pct(s.totalSteps > 0 ? s.coveredSteps / s.totalSteps : 0)} of the steps, as the context stands now.`
 }
 
+/** The line under the table when the skills are split: the share of a skill is an estimate, and the fixed guidance is left out of it. */
+export function standingSkillsNote(s: Standing): string | undefined {
+  return s.rows.some((r) => r.key === "skills" && r.count !== undefined)
+    ? "Per skill, estimated from the size of its entry in the catalog; the fixed guidance is left out."
+    : undefined
+}
+
 /** How one item under a standing row is named: strips "Agent prompt: " on agents and masks instruction paths under `hidden`. */
 export function standingLabel(key: RowKey, label: string, hidden: boolean): string {
   return key === "agent" ? label.replace(/^Agent prompt: /, "") : key === "instructions" ? visibleFile(label, hidden) : label

@@ -11,7 +11,7 @@ import { Index, Match, Show, Switch, batch, createMemo, createSignal, onCleanup,
 import { PERIODS, SESSION_PERIODS, type Recommendation, type Report, type ReportPeriod, type ReportSession, type Share, type Tokens } from "../shared/contract"
 import { fmt, pct } from "../shared/format"
 import { createLens, errorCode } from "./client"
-import { standingLabel, standingNote, standingOf, standingSamples, STANDING_ROW_NAMES, type Standing, type StandingRow } from "./standing"
+import { standingLabel, standingNote, standingOf, standingSamples, standingSkillsNote, STANDING_ROW_NAMES, type Standing, type StandingRow } from "./standing"
 import { barText, colorIndex, cutEnd, errorText, formatRange, helpText, huePlaces, layoutFor, nextPeriod, shadeOf, stackedWidths, visibleProject, visibleTitle, type Layout } from "./view"
 
 type TuiContext = Plugin.Context
@@ -386,6 +386,9 @@ function StandingSection(props: { p: () => Palette; s: Standing | null; hidden: 
           {/* Drawn again when `h` is pressed, for the second line names the files: six rows are cheaper to draw again than to measure again. */}
           <Show when={props.hidden ? "hidden" : "shown"} keyed>
             {(mode: string) => <Table p={props.p} head={STANDING_HEAD} rows={rows(mode === "hidden")} rowGap={1} color={standingColorOf} empty="" />}
+          </Show>
+          <Show when={standingSkillsNote(props.s)} keyed>
+            {(note: string) => <Line p={props.p} wrap parts={[[note, "muted"]]} />}
           </Show>
         </box>
       )}
