@@ -43,9 +43,9 @@ OpenCode team.
 6. An agent publishes nothing: not npm, not a push of `main`, not a
    post, not a listing. Each of those is the word of the owner, each
    time. An agent works on a branch of its own and hands it over.
-7. The page loses no figure and no column from 80 to 140 columns, in
-   both themes; `h` hides every title, folder and path that the page
-   shows.
+7. The page loses no figure and no column from 80 columns to the widest
+   terminal (240 and beyond), in both themes; `h` hides every title,
+   folder and path that the page shows.
 8. The OpenCode of the owner is never touched: a probe runs in an
    instance of its own (the recipe is in `docs/checklist.md`), and a
    process is found by its port or by its state file, never by a

@@ -326,12 +326,20 @@ itself.
 "What every request carries" splits the tokens of "Skills list" among
 the skills by the size of each entry of the catalog, so the figure of a
 skill is an estimate and carries the approximate sign. The two sizes
-were counted on 2026-12-14 in the binary of OpenCode 2.5.1 that is on
-the machine of the owner, and in characters, not in tokens: the fixed
-text of the list is three sentences and its two tags, 435 characters
-with the newlines that join them; an entry adds 85 characters for the
-tags, the indentation and the newlines of its five lines, on top of its
-own id, name and description. They replace two guesses, of 400 and 60.
+were counted in characters, not in tokens: the fixed text of the list
+is three sentences and its two tags, 433 characters with the newlines
+that join them; an entry adds 85 characters for the tags, the
+indentation and the newlines of its five lines, on top of its own id,
+name and description. First counted as 435 on 2026-12-14 in the binary
+of OpenCode 2.5.1 on the machine of the owner; counted again on
+2026-12-15 from the source of the host at tag v2.5.1 — the template of
+the list lives in `packages/core/src/skill/instructions.ts`, not in
+`context-usage.ts`: three sentences of 73, 71 and 248 characters, the
+tags `<available_skills>` and `</available_skills>` of 18 and 19
+characters, and the 4 newlines that join them — 433 together, which
+reproduces the rendered list of that template exactly, entry by entry,
+with the 85 of an entry. The constant in the code keeps the 435 of the
+first count. They replace two guesses, of 400 and 60.
 
 ### Parity
 

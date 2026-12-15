@@ -26,14 +26,14 @@ The header holds the total tokens, the steps, the conversations and the
 sub-agents, the share that is cache re-read, and the spend of the last 5
 hours with its rate an hour. Below it: tokens by agent and by model, the
 five largest conversations, what entered the context by source (an
-estimate, marked with an approximate sign), what every request carries
-whatever the conversation (the prompt of the agent, the files of
-instructions, the tools, the skills, the instructions of OpenCode
-itself), measured by OpenCode on one session per agent and broken down
-into the items of each row (the share of a skill is an estimate from
-the size of its entry in the catalog, marked the same way), what
-starting a session costs per agent, and up to five recommendations, each
-with its figure and its setting.
+estimate, marked with an approximate sign), what starting a session
+costs per agent, and up to five recommendations, each with its figure
+and its setting. Below them: what every request carries whatever the
+conversation (the prompt of the agent, the files of instructions, the
+tools, the skills, the instructions of OpenCode itself), measured by
+OpenCode on one session per agent and broken down into the items of
+each row (the share of a skill is an estimate from the size of its
+entry in the catalog, marked the same way).
 
 Opened from inside a session, the page starts on that conversation
 (its root session and sub-agents) over the last 24 hours, with `all`
