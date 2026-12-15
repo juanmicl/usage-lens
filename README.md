@@ -45,7 +45,7 @@ Keys in the page: left and right change the period (24 hours, 7 days,
 and all sessions, up, down, page up, page down, home and end scroll
 (also `k` and `j`, as in a session), `h` hides the titles, the names of
 the folders and the paths of the files of instructions, `r` recalculates
-and `Esc` goes back to the screen you came from.
+and `esc` goes back to the screen you came from.
 
 ## How it works
 

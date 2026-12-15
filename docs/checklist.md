@@ -260,7 +260,7 @@ and observation next to each line:
 - [ ] `/usage-lens` opens the page (title "usage"; sections "Tokens by agent",
       "Tokens by model", "Largest conversations", "What entered the context",
       "What every request carries", "Cost to start a session",
-      "What to do"); `Esc` goes back; the palette lists "Usage". — date,
+      "What to do"); `esc` goes back; the palette lists "Usage". — date,
       observation:
 - [ ] Left and right change the period (switcher `24 h / 7 d / 30 d`); the
       totals change with it. — date, observation:
@@ -310,7 +310,7 @@ and observation next to each line:
       reachable at the bottom of the page. — date, observation:
 - [ ] The report of 30 days: how long it takes, and whether an overlay of
       reconnection shows. — date, observation:
-- [ ] From inside a session, open the page with `/usage-lens`, press `Esc`,
+- [ ] From inside a session, open the page with `/usage-lens`, press `esc`,
       and write down where you land (the page you came from). — date,
       observation:
 
@@ -370,7 +370,7 @@ Installed from the bench copy (the committed head 3c16529, bundles built on
 it; updated the same day with c66a223). The page opened. The owner pasted
 its text at 7 days and the answer of `opencode stats --days 7 --json`, and
 answered six questions with "all correct": the keys (left, right, `h`
-twice, `r`, `Esc`), the two counts in the footer of the home screen, the
+twice, `r`, `esc`), the two counts in the footer of the home screen, the
 two columns visibly separated, one column at 80, the light theme readable,
 and the codes after `h`. In the text he pasted, the rows of the two tables
 of shares add up to the header, and four recommendations show.
@@ -393,10 +393,10 @@ screen (done in a3603d2; not yet seen by him); colors and charts on the
 page (bars and colors, approved by him the same day; on its way).
 
 Not reported in this run: the report of 30 days with its sources (the time
-it takes, an overlay of reconnection), the keyboard alone at 80×24, `Esc`
+it takes, an overlay of reconnection), the keyboard alone at 80×24, `esc`
 from inside a session, the period with no steps, the dark theme, a long
 title or name cut, the entry "Usage" of the palette, what `r` shows while
-it recalculates. The keys of scroll and the return of `Esc` were not in
+it recalculates. The keys of scroll and the return of `esc` were not in
 the build he ran.
 
 ### Run of 2026-12-10 (owner)
