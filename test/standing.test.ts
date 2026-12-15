@@ -25,8 +25,8 @@ describe("standing", () => {
     expect(standingSamples([])).toEqual([])
   })
   it("sorts a source into its row, and one never seen into Other", () => {
-    expect([rowKeyOf("agent/orchestrator"), rowKeyOf("core/instructions"), rowKeyOf("core/skill-guidance"), rowKeyOf("core/codemode"), rowKeyOf("core/mcp-guidance"), rowKeyOf("plugin/identity"), rowKeyOf("vendor/thing")])
-      .toEqual(["agent", "instructions", "skills", "codemode", "codemode", "other", "other"])
+    expect([rowKeyOf("agent/orchestrator"), rowKeyOf("core/instructions"), rowKeyOf("core/cwd-instructions"), rowKeyOf("core/skill-guidance"), rowKeyOf("core/codemode"), rowKeyOf("core/mcp-guidance"), rowKeyOf("plugin/identity"), rowKeyOf("vendor/thing")])
+      .toEqual(["agent", "instructions", "instructions", "skills", "codemode", "codemode", "other", "other"])
   })
   it("weighs each sample by its steps", () => {
     const s = standingOf([A, B], [usageA, usageB], 10)
@@ -95,6 +95,8 @@ describe("standing", () => {
     expect(standingLabel("agent", "Agent prompt: orchestrator", true)).toBe("orchestrator")
     expect(standingLabel("instructions", "/home/u/code/alpha/AGENTS.md", false)).toBe("alpha/AGENTS.md")
     expect(standingLabel("instructions", "/home/u/code/alpha/AGENTS.md", true)).toMatch(/^file #[0-9a-f]{6}$/)
+    // 2.5.1 sends the files of the working directory under core/cwd-instructions: h masks them the same way.
+    expect(standingLabel(rowKeyOf("core/cwd-instructions"), "/remote/work/svc/AGENTS.md", true)).toMatch(/^file #[0-9a-f]{6}$/)
     expect(standingLabel("tools", "shell", true)).toBe("shell")
     expect(standingLabel("codemode", "codemode", true)).toBe("codemode")
     expect(standingLabel("other", "environment", true)).toBe("environment")

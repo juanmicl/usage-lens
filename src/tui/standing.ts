@@ -40,7 +40,7 @@ export function standingSamples(byAgent: Share[]): StandingSample[] {
 /** The row a source of the context belongs to: a prompt of the agent, the instructions, a tool, the skills, Code Mode, or other. */
 export function rowKeyOf(source: string): RowKey {
   if (source.startsWith("agent/")) return "agent"
-  if (source === "core/instructions") return "instructions"
+  if (source === "core/instructions" || source === "core/cwd-instructions") return "instructions"
   if (source === "core/skill-guidance") return "skills"
   return source === "core/codemode" || source === "core/mcp-guidance" ? "codemode" : "other"
 }
