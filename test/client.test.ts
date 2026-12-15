@@ -3,7 +3,7 @@ import { OpenCode } from "@opencode/client"
 import { createLens, errorCode } from "../src/tui/client"
 import { RPC_ID } from "../src/shared/contract"
 
-type Recorded = { method?: string; url: string; body: unknown }
+type Recorded = { method?: string; url: string; body: unknown; signal?: unknown }
 
 /** The real client of OpenCode, over a fetch that records every request. */
 function recordingClient(requests: Recorded[], status = 200, payload: unknown = { output: { ok: true } }) {
@@ -13,7 +13,7 @@ function recordingClient(requests: Recorded[], status = 200, payload: unknown = 
     baseUrl: "http://127.0.0.1:1/",
     fetch: async (url, init) => {
       const body = typeof init?.body === "string" ? JSON.parse(init.body) : init?.body
-      requests.push({ method: init?.method, url: String(url), body })
+      requests.push({ method: init?.method, url: String(url), body, signal: init?.signal })
       return json(status, payload)
     },
   })
@@ -24,7 +24,7 @@ function routingClient(requests: Recorded[], route: (path: string) => Response) 
   return OpenCode.make({
     baseUrl: "http://127.0.0.1:1/",
     fetch: async (url, init) => {
-      requests.push({ method: init?.method, url: String(url), body: init?.body })
+      requests.push({ method: init?.method, url: String(url), body: init?.body, signal: init?.signal })
       return route(new URL(String(url)).pathname)
     },
   })
@@ -118,6 +118,11 @@ describe("the standing cost through the real client", () => {
     expect(requests.every((r) => r.body === undefined)).toBe(true)
     expect(usages[0]?.prompt.system?.[0].tokens).toBe(25)
   })
+  it("gives every usage call a timeout, so a call that never answers gives up", async () => {
+    const requests: Recorded[] = []
+    await createLens(routingClient(requests, (path) => usagePayload(path))).standing(samples)
+    for (const r of requests) expect(r.signal, r.url).toBeInstanceOf(AbortSignal)
+  })
   it("sends no location for this call, with a directory or without", async () => {
     const requests: Recorded[] = []
     await createLens(routingClient(requests, (path) => usagePayload(path)), "/home/u/code/alpha").standing(samples.slice(0, 1))
@@ -158,6 +163,7 @@ describe("lens.skills against the real client", () => {
     expect(requests[0].method).toBe("GET")
     expect(requests[0].url).toContain("/api/skill")
     expect(decodeURIComponent(requests[0].url.split("?")[1] ?? "")).toBe("location[directory]=/home/u/code/alpha")
+    expect(requests[0].signal).toBeInstanceOf(AbortSignal)
   })
   it("sends no location without a directory, and reads a bare array too", async () => {
     const requests: Recorded[] = []

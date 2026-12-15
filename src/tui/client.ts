@@ -77,7 +77,11 @@ export function createLens(client: unknown, directory?: string): Lens {
         // The SDK of 2.5.0 declares this endpoint's answer as the raw
         // { location, data } envelope; a bare array is read too, as a
         // tolerance.
-        const raw = (await Reflect.apply(list, skillApi, directory ? [{ location: { directory } }] : [])) as unknown
+        const raw = (await Reflect.apply(list, skillApi, [
+          // Fifteen seconds: a host that boots the location on demand can be slow, but a call that never answers must give up.
+          directory ? { location: { directory } } : undefined,
+          { signal: AbortSignal.timeout(15_000) },
+        ])) as unknown
         const items = Array.isArray(raw) ? raw : Array.isArray((raw as { data?: unknown } | null)?.data) ? (raw as { data: unknown[] }).data : []
         return items
           .filter((x): x is { id: string; name: string; description?: string; autoinvoke?: unknown } => {
@@ -101,9 +105,10 @@ export function createLens(client: unknown, directory?: string): Lens {
         return Promise.all(
           samples.map(async (sample) => {
             try {
-              // No options: this call takes no location. The SDK unwraps the { data }
-              // envelope of the answer itself.
-              const usage = await Reflect.apply(contextUsage, session, [{ sessionID: sample.sessionId, topItems: 1 }])
+              // No location: this call takes none. The SDK unwraps the { data }
+              // envelope of the answer itself. Fifteen seconds, so a call that
+              // never answers leaves "measuring…" only that long.
+              const usage = await Reflect.apply(contextUsage, session, [{ sessionID: sample.sessionId, topItems: 1 }, { signal: AbortSignal.timeout(15_000) }])
               return isUsage(usage) ? usage : undefined
             } catch {
               return undefined
