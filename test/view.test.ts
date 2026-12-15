@@ -30,22 +30,24 @@ describe("view", () => {
     expect(errorText("whatever")).toBe("Something went wrong.")
     expect(errorText("constructor")).toBe("Something went wrong.")   // an inherited member is not a code
   })
-  it("gives the groups of the footer in order, without a dot, on one line of 80 columns", () => {
+  it("gives the groups of the footer in order, without a dot, the same from the home screen and from a session but for s, on one line of 80 columns", () => {
     const joined = (gs: HelpGroup[]) => gs.map((g, i) => `${i === 0 ? "" : "   "}${g.keys} ${g.does}`).join("")
     const without = helpGroups(false, false)
     expect(without).toEqual([
       { keys: "← →", does: "period" },
-      { keys: "↑ ↓ pgup pgdn home end", does: "scroll" },
+      { keys: "↑ ↓", does: "scroll" },
       { keys: "h", does: "names" },
       { keys: "r", does: "refresh" },
-      { keys: "Esc", does: "back" },
+      { keys: "esc", does: "back" },
     ])
-    expect(joined(without)).toHaveLength(75)
+    expect(joined(without)).toHaveLength(56)
     const inSession = helpGroups(true, true)
     const inAll = helpGroups(true, false)
-    expect(inSession.map((g) => [g.keys, g.does])).toEqual([["← →", "period"], ["s", "all"], ["↑ ↓", "scroll"], ["h", "names"], ["r", "refresh"], ["Esc", "back"]])
-    expect(inAll.map((g) => [g.keys, g.does])).toEqual([["← →", "period"], ["s", "session"], ["↑ ↓", "scroll"], ["h", "names"], ["r", "refresh"], ["Esc", "back"]])
+    expect(inSession.map((g) => [g.keys, g.does])).toEqual([["← →", "period"], ["s", "all"], ["↑ ↓", "scroll"], ["h", "names"], ["r", "refresh"], ["esc", "back"]])
+    expect(inAll.map((g) => [g.keys, g.does])).toEqual([["← →", "period"], ["s", "session"], ["↑ ↓", "scroll"], ["h", "names"], ["r", "refresh"], ["esc", "back"]])
     expect(joined(inSession)).toHaveLength(64)
+    // From the home screen, the footer of a session without its `s`.
+    expect(without).toEqual(inSession.filter((g) => g.keys !== "s"))
     for (const gs of [without, inSession, inAll]) {
       expect(joined(gs).length).toBeLessThanOrEqual(76)
       for (const g of gs) { expect(g.keys).not.toContain("·"); expect(g.does).not.toContain("·") }

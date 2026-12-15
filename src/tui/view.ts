@@ -167,13 +167,13 @@ export type HelpGroup = { keys: string; does: string }
 
 /** The groups of the footer, in order: with `s` to toggle scope only when a session is open, on one line of 80 columns. */
 export function helpGroups(hasSession: boolean, inSession: boolean): HelpGroup[] {
-  const groups: HelpGroup[] = [{ keys: "← →", does: "period" }]
-  if (hasSession) groups.push({ keys: "s", does: inSession ? "all" : "session" })
-  groups.push(
-    hasSession ? { keys: "↑ ↓", does: "scroll" } : { keys: "↑ ↓ pgup pgdn home end", does: "scroll" },
+  return [
+    { keys: "← →", does: "period" },
+    ...(hasSession ? [{ keys: "s", does: inSession ? "all" : "session" }] : []),
+    // Page up, page down, home and end scroll too: the owner wants the footer short, so they are not named.
+    { keys: "↑ ↓", does: "scroll" },
     { keys: "h", does: "names" },
     { keys: "r", does: "refresh" },
-    { keys: "Esc", does: "back" },
-  )
-  return groups
+    { keys: "esc", does: "back" },
+  ]
 }
