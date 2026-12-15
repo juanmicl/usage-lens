@@ -20,6 +20,8 @@ describe("view", () => {
   it("shows the last two segments of a file, or its code", () => {
     expect(visibleFile("/home/u/code/alpha/AGENTS.md", false)).toBe("alpha/AGENTS.md")
     expect(visibleFile("CLAUDE.md", false)).toBe("CLAUDE.md")
+    expect(visibleFile("C:\\Users\\u\\code\\alpha\\AGENTS.md", false)).toBe("alpha\\AGENTS.md")
+    expect(visibleFile("\\\\server\\share\\x\\AGENTS.md", false)).toBe("x\\AGENTS.md")
     expect(visibleFile("/home/u/code/alpha/AGENTS.md", true)).toMatch(/^file #[0-9a-f]{6}$/)
   })
   it("explains every error", () => {
