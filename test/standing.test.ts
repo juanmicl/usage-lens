@@ -71,6 +71,20 @@ describe("standing", () => {
     expect(row.more).toBe(3)
     expect(rowOf(s, "codemode").more).toBeUndefined()
   })
+  it("sums the tokens of one label shared by two samples instead of keeping the last", () => {
+    const file = part("/home/u/code/alpha/AGENTS.md", "core/instructions", 100)
+    const s = standingOf([A, B], [usage("live", [file], []), usage("live", [{ ...file, tokens: 40 }], [])], 10)
+    // A weighs 3 steps, B one: 300 + 40
+    expect(rowOf(s, "instructions").names).toEqual([{ label: "/home/u/code/alpha/AGENTS.md", tokens: 340 }])
+  })
+  it("orders rows of the same weight in the order of the band", () => {
+    const s = standingOf([A], [usage("live", [part("Agent prompt: a", "agent/a", 100), part("/home/u/code/alpha/AGENTS.md", "core/instructions", 100)], [])], 3)
+    expect(s.rows.map((r) => r.key)).toEqual(["agent", "instructions"])
+  })
+  it("does not name a label of no tokens", () => {
+    const s = standingOf([A], [usage("live", [part("Agent prompt: a", "agent/a", 100), part("Agent prompt: z", "agent/z", 0)], [])], 3)
+    expect(rowOf(s, "agent").names.map((n) => n.label)).toEqual(["Agent prompt: a"])
+  })
   it("counts a source never seen in Other and in the total", () => {
     const s = standingOf([B], [usage("live", [part("thing", "vendor/thing", 7)], [])], 1)
     expect(s.rows).toHaveLength(1)

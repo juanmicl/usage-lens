@@ -115,6 +115,11 @@ describe("view", () => {
       if (width >= tiny.length) for (const c of cells) expect(c).toBeGreaterThanOrEqual(1)
     }
   })
+  it("gives the leftover cells of a stacked bar to the segment nearest its exact share", () => {
+    // exact shares 3.2, 2.8, 2.0 on 8 cells: the floors leave one cell, and 2.8 is the nearest below
+    expect(stackedWidths([0.4, 0.35, 0.25], 8)).toEqual([3, 3, 2])
+    expect(stackedWidths([0.4, 0.35, 0.25], 6)).toEqual([2, 2, 2])
+  })
   it("places a name in a palette from the name alone", () => {
     const names = ["build", "explore", "plan", "general", "opencode", "review", "read", "shell", "edit", "prompt", "grep", "skill", "notice", "subagent result", "glm-5.4", "claude-sonnet-4-5#thinking", "claude-haiku-4-5", "", "É", "a b"]
     for (const size of [1, 2, 3, 4, 5, 6, 7, 8, 9]) for (const name of names) {

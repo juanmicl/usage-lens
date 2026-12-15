@@ -28,7 +28,8 @@ describe("compute: totals and shares", () => {
   })
   it("takes the smallest id between two sessions of a key with the same steps", () => {
     const rows = fixtureRows()
-    rows.steps = [step("ses_b", 1, "x", 10, 0, M.main), step("ses_b", 2, "x", 10, 0, M.main), step("ses_a", 3, "x", 10, 0, M.main), step("ses_a", 4, "x", 10, 0, M.main)]
+    // ses_a is listed first on purpose: with the larger id last, "last session wins" would pass too.
+    rows.steps = [step("ses_a", 1, "x", 10, 0, M.main), step("ses_a", 2, "x", 10, 0, M.main), step("ses_b", 3, "x", 10, 0, M.main), step("ses_b", 4, "x", 10, 0, M.main)]
     expect(compute(rows, "7d", NOW, { sources: false }).byAgent[0].sample).toBe("ses_a")
   })
 })
