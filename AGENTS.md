@@ -10,7 +10,7 @@ release that he hands to you.
 
 usage-lens is a plugin for OpenCode 2: a `/usage-lens` page that shows
 which agent, conversation and source spends the tokens, and what to do
-about it, plus a footer widget on the home screen. The package is
+about it. The package is
 `opencode-usage-lens` on npm (the registry refused the name
 `usage-lens`: too close to an existing package). Not built by the
 OpenCode team.
@@ -19,7 +19,8 @@ OpenCode team.
 
     src/shared/        the RPC contract and the computation: pure TypeScript, its own types, nothing from the SDK at run time
     src/server/        the server part: registers the RPC and reads the database of OpenCode, read-only
-    src/tui/           the terminal part: the page, the widget, and the lens that calls the server and OpenCode
+    src/tui/           the terminal part: the page, and the lens that calls
+                       the server and OpenCode
     test/              vitest: the computation, the loader, the service, the entry, and the helpers and texts of the terminal
     docs/checklist.md  what was measured and when, how to probe safely, and the steps the owner runs on his machine
 

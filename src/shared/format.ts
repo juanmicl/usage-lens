@@ -21,19 +21,6 @@ export function fmt(n: number): string {
   return text.replace(/\.?0+$/, "") + UNITS[i][1]
 }
 
-/** Compact count without decimals, for the footer: 1_940_000_000 -> "2b", 40_510_000 -> "41M", 820 -> "820". */
-export function fmtWhole(n: number): string {
-  if (!(n >= 1000)) {
-    const r = Math.round(n)
-    return r === 1000 ? "1k" : String(r)
-  }
-  let i = UNITS.findIndex(([unit]) => n >= unit)
-  let text = String(Math.round(n / UNITS[i][0]))
-  // Rounded up to the next order: fall back to the larger unit ("999_949" -> "1M")
-  while (text === "1000" && i > 0) text = String(Math.round(n / UNITS[--i][0]))
-  return text + UNITS[i][1]
-}
-
 /** Share 0..1 as one decimal with a percent sign: 0.692 -> "69.2 %". */
 export function pct(x: number): string {
   return (x * 100).toFixed(1) + " %"

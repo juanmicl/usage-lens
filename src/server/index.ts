@@ -1,5 +1,5 @@
 // The entry OpenCode loads first (spec 4.2, The contract): it registers the
-// two RPC methods over one shared service. Type-only SDK import: nothing
+// one RPC method over the shared service. Type-only SDK import: nothing
 // from the SDK runs here, and the module has no top-level await.
 import type { Plugin } from "@opencode/plugin"
 import type { RpcCallContext, RpcHandlers } from "@opencode/plugin/promise/rpc"
@@ -22,11 +22,10 @@ function sessionIdOf(input: unknown): string | undefined {
 }
 
 // Maps a ServiceError to the handler error of the RPC; any other error keeps
-// propagating (the SDK reports it as an internal failure). One helper for
-// report and summary. The error data is
+// propagating (the SDK reports it as an internal failure). The error data is
 // `{}`: without it the host validates `undefined` against the declared error
 // and answers rpc.internal instead.
-type AnswerContext = RpcCallContext<(typeof rpcDefinition)["methods"]["report" | "summary"]>
+type AnswerContext = RpcCallContext<(typeof rpcDefinition)["methods"]["report"]>
 async function answer(context: AnswerContext, run: () => Promise<unknown>): Promise<unknown> {
   try {
     return await run()
@@ -41,7 +40,6 @@ export default {
   async setup(ctx: Plugin.Context) {
     const handlers: RpcHandlers<typeof rpcDefinition> = {
       report: async (input, context) => answer(context, () => service.report(periodOf(input), sessionIdOf(input))),
-      summary: async (_input, context) => answer(context, () => service.summary()),
     }
     await ctx.rpc.register(rpcDefinition, handlers)
   },

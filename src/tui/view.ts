@@ -1,7 +1,7 @@
 // Pure helpers for the /usage-lens terminal page: no drawing, no SDK.
 
-import { PERIODS, PERIOD_MS, type ReportPeriod, type Summary } from "../shared/contract"
-import { fmtWhole, hiddenName } from "../shared/format"
+import { PERIODS, PERIOD_MS, type ReportPeriod } from "../shared/contract"
+import { hiddenName } from "../shared/format"
 
 /** Next period in dir, wrapping around: ("30d", 1) -> "24h". */
 export function nextPeriod(p: ReportPeriod, dir: 1 | -1, periods: readonly ReportPeriod[] = PERIODS): ReportPeriod {
@@ -59,12 +59,6 @@ const ERROR_TEXT: Record<string, string> = {
 
 export function errorText(code: string): string {
   return (Object.hasOwn(ERROR_TEXT, code) ? ERROR_TEXT[code] : undefined) ?? "Something went wrong."
-}
-
-export function widgetText(s: Summary): string {
-  const t = s.totals.tokens
-  const total = t.input + t.output + t.reasoning + t.cacheRead + t.cacheWrite
-  return `24 h ${fmtWhole(total)} · 5 h ${fmtWhole(s.totals.last5h.tokens)}`
 }
 
 /** The filled cells of a bar `width` cells wide for a `part` of the whole (0 to 1): whole cells, then the eighth that comes nearest, so that a small part is still seen. The cells left empty are the track. */

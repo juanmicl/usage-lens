@@ -37,21 +37,16 @@ describe("createLens against the real client", () => {
     const requests: Recorded[] = []
     const lens = createLens(recordingClient(requests), "/home/u/code/alpha")
     await lens.report("7d")
-    await lens.summary()
-    expect(requests).toHaveLength(2)
-    const [reportReq, summaryReq] = requests
+    expect(requests).toHaveLength(1)
+    const reportReq = requests[0]
     expect(reportReq.url).toContain("/api/rpc/usage-lens/report")
-    expect(summaryReq.url).toContain("/api/rpc/usage-lens/summary")
-    for (const r of [reportReq, summaryReq]) {
-      expect(decodeURIComponent(r.url.split("?")[1] ?? "")).toBe("location[directory]=/home/u/code/alpha")
-    }
+    expect(decodeURIComponent(reportReq.url.split("?")[1] ?? "")).toBe("location[directory]=/home/u/code/alpha")
     expect(reportReq.body).toEqual({ input: { period: "7d" } })
-    expect(summaryReq.body).toEqual({ input: {} })
   })
   it("a lens without a directory sends no location", async () => {
     const requests: Recorded[] = []
     const lens = createLens(recordingClient(requests))
-    await lens.summary()
+    await lens.report("24h")
     expect(requests).toHaveLength(1)
     expect(decodeURIComponent(requests[0].url)).not.toContain("location")
   })
@@ -81,14 +76,13 @@ describe("createLens against the real client", () => {
 describe("createLens", () => {
   it("calls the server with the definition", async () => {
     const calls: unknown[] = []
-    const client = { rpc: (definition: unknown) => { calls.push(definition); return { report: async (i: unknown) => ({ got: i }), summary: async () => ({ ok: true }) } } }
+    const client = { rpc: (definition: unknown) => { calls.push(definition); return { report: async (i: unknown) => ({ got: i }) } } }
     const lens = createLens(client)
     expect(await lens.report("7d")).toEqual({ got: { period: "7d" } })
     expect(await lens.report("all", "ses_r1")).toEqual({ got: { period: "all", sessionId: "ses_r1" } })
     const empty = (await lens.report("24h", "")) as unknown as { got: Record<string, unknown> }
     expect(empty).toEqual({ got: { period: "24h" } })
     expect(Object.hasOwn(empty.got, "sessionId")).toBe(false)
-    expect(await lens.summary()).toEqual({ ok: true })
     expect((calls[0] as { id: string }).id).toBe(RPC_ID)
   })
   it("fails at call time without rpc on the client", async () => {
@@ -96,14 +90,14 @@ describe("createLens", () => {
   })
   it("retries once when the plugin is still loading", async () => {
     let calls = 0
-    const api = { report: async () => { calls++; if (calls === 1) throw { type: "rpc.unavailable", message: "loading" }; return { ok: true } }, summary: async () => ({}) }
+    const api = { report: async () => { calls++; if (calls === 1) throw { type: "rpc.unavailable", message: "loading" }; return { ok: true } } }
     const lens = createLens({ rpc: () => api })
     expect(await lens.report("7d")).toEqual({ ok: true })
     expect(calls).toBe(2)
   })
   it("gives up after the retry", async () => {
     let calls = 0
-    const api = { report: async () => { calls++; throw { type: "rpc.unavailable", message: "loading" } }, summary: async () => ({}) }
+    const api = { report: async () => { calls++; throw { type: "rpc.unavailable", message: "loading" } } }
     await expect(createLens({ rpc: () => api }).report("7d")).rejects.toSatisfy((e) => errorCode(e) === "rpc_unavailable")
     expect(calls).toBe(2)
   })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { barText, colorIndex, cutEnd, errorText, formatRange, helpGroups, huePlaces, layoutFor, nextPeriod, shadeOf, stackedWidths, visibleFile, visibleProject, visibleTitle, widgetText, type HelpGroup } from "../src/tui/view"
-import { SESSION_PERIODS, type Summary } from "../src/shared/contract"
+import { barText, colorIndex, cutEnd, errorText, formatRange, helpGroups, huePlaces, layoutFor, nextPeriod, shadeOf, stackedWidths, visibleFile, visibleProject, visibleTitle, type HelpGroup } from "../src/tui/view"
+import { SESSION_PERIODS } from "../src/shared/contract"
 import { STANDING_ROW_NAMES } from "../src/tui/standing"
 describe("view", () => {
   it("walks the periods in a circle", () => {
@@ -29,10 +29,6 @@ describe("view", () => {
     expect(errorText("rpc_unavailable")).toBe("This terminal cannot reach the server plugin.")
     expect(errorText("whatever")).toBe("Something went wrong.")
     expect(errorText("constructor")).toBe("Something went wrong.")   // an inherited member is not a code
-  })
-  it("sums up the widget", () => {
-    const s: Summary = { period: "24h", from: 0, to: 1, generatedAt: 1, totals: { tokens: { input: 18_020, output: 100, reasoning: 0, cacheRead: 1_010, cacheWrite: 0 }, steps: 1, conversations: 1, subagents: 0, last5h: { tokens: 110, perHour: 22 } } }
-    expect(widgetText(s)).toBe("24 h 19k · 5 h 110")
   })
   it("gives the groups of the footer in order, without a dot, on one line of 80 columns", () => {
     const joined = (gs: HelpGroup[]) => gs.map((g, i) => `${i === 0 ? "" : "   "}${g.keys} ${g.does}`).join("")

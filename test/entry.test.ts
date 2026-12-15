@@ -22,8 +22,8 @@ it("answers db_not_found from the report handler without a database", async () =
   expect(errors).toEqual([{ code: "db_not_found", message: "OpenCode database not found: set OPENCODE_DB", data: {} }])
 })
 
-it("registers report and summary, and no other method", () => {
-  expect(Object.keys(handlers).sort()).toEqual(["report", "summary"])
+it("registers report, and no other method", () => {
+  expect(Object.keys(handlers).sort()).toEqual(["report"])
 })
 
 it("passes the period and the session id through to the report", async () => {

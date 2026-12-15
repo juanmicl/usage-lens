@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { fmt, fmtWhole, hiddenName, pct } from "../src/shared/format"
+import { fmt, hiddenName, pct } from "../src/shared/format"
 describe("fmt", () => {
   it("compacts counts", () => {
     expect(fmt(1_370_000_000)).toBe("1.37b")
@@ -16,16 +16,6 @@ describe("fmt", () => {
     expect(fmt(0.5)).toBe("0.5")
     expect(fmt(999.96)).toBe("1k")
     expect(fmt(NaN)).toBe("NaN")
-  })
-})
-describe("fmtWhole", () => {
-  it("compacts counts without decimals", () => {
-    expect(fmtWhole(1_940_000_000)).toBe("2b")
-    expect(fmtWhole(40_510_000)).toBe("41M")
-    expect(fmtWhole(19_130)).toBe("19k")
-    expect(fmtWhole(820)).toBe("820")
-    expect(fmtWhole(999_949)).toBe("1M")
-    expect(fmtWhole(NaN)).toBe("NaN")
   })
 })
 describe("pct", () => {

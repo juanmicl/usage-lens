@@ -26,11 +26,6 @@ it("answers a report without a clock: the default works detached", async () => {
   const r = await s.report("7d")
   expect(r.totals.steps).toBe(12)
 })
-it("answers the summary of the last 24 hours", async () => {
-  const s = createService({ env: env(), clock: () => 0, now: () => NOW })
-  const r = await s.summary()
-  expect(r.period).toBe("24h"); expect(r.to - r.from).toBe(86_400_000); expect(r.generatedAt).toBe(NOW); expect(r.totals.steps).toBe(1)   // only the step of hour 71 falls in the last day
-})
 it("answers a report scoped to a session, asked by root or by child", async () => {
   const s = createService({ env: env(), clock: () => 0, now: () => NOW })
   const root = await s.report("7d", "ses_r1")

@@ -288,9 +288,8 @@ and observation next to each line:
 - [ ] `r` recalculates: "recalculating…" shows, then a new time in the line
       of the state. The time has a resolution of one minute, so press `r`
       after the minute under the title has changed. — date, observation:
-- [ ] The footer of the home screen shows the two counts; if it does not,
-      wait a few seconds (after a failure the widget tries again after
-      15 seconds). — date, observation:
+- [ ] The footer of the home screen shows no count of usage-lens. —
+      date, observation:
 - [ ] Light theme and dark theme: the text is readable in both (the change
       runs from the palette; no key). — date, observation:
 - [ ] A terminal of 80 columns: one column; of 140: two. — date, observation:

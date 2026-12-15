@@ -90,14 +90,6 @@ export type Report = {
   recommendations: Recommendation[]
 }
 
-export type Summary = {
-  period: "24h"
-  from: number
-  to: number
-  generatedAt: number
-  totals: Totals
-}
-
 export const rpcDefinition = {
   id: RPC_ID,
   events: {},
@@ -112,15 +104,6 @@ export const rpcDefinition = {
         required: ["period"],
         additionalProperties: false,
       },
-      output: { type: "object" },
-      errors: {
-        db_not_found: { type: "object" },
-        db_schema_changed: { type: "object" },
-        too_slow: { type: "object" },
-      },
-    },
-    summary: {
-      input: { type: "object", additionalProperties: false },
       output: { type: "object" },
       errors: {
         db_not_found: { type: "object" },

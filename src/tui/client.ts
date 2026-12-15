@@ -3,13 +3,12 @@
 // errorCode.
 
 import type { RpcCallOptions, RpcClient } from "@opencode/client"
-import { rpcDefinition, type Report, type ReportPeriod, type Summary } from "../shared/contract"
+import { rpcDefinition, type Report, type ReportPeriod } from "../shared/contract"
 
 import type { ContextUsage, SkillEntry, StandingSample } from "./standing"
 
 export type Lens = {
   report(period: ReportPeriod, sessionId?: string): Promise<Report>
-  summary(): Promise<Summary>
   standing(samples: readonly StandingSample[]): Promise<(ContextUsage | undefined)[]>
   skills(): Promise<SkillEntry[]>
 }
@@ -49,30 +48,27 @@ const isUsage = (u: unknown): u is ContextUsage =>
   && Array.isArray((u as ContextUsage).prompt.tools)
 
 export function createLens(client: unknown, directory?: string): Lens {
-  const invoke = async (method: "report" | "summary", input: object): Promise<unknown> => {
+  const invoke = async (input: object): Promise<unknown> => {
     const rpc = (client as { rpc?: unknown } | null)?.rpc
     if (typeof rpc !== "function") throw new Error("rpc_unavailable")
     // The real client's rpc is a callable that owns a "call" property — the generic
     // method of the raw client. Calling it instead of the callable lands on
     // /api/rpc/undefined/undefined, so apply the callable itself with client as this.
     const options = directory ? { location: { directory } } : undefined
-    const api = (await Reflect.apply(rpc, client, [rpcDefinition])) as Pick<RpcClient<typeof rpcDefinition, RpcCallOptions>, "report" | "summary">
-    // An absent input reaches the server as undefined, which its object schema refuses;
-    // the empty object is the input.
-    return method === "report" ? api.report(input, options) : api.summary({}, options)
+    const api = (await Reflect.apply(rpc, client, [rpcDefinition])) as Pick<RpcClient<typeof rpcDefinition, RpcCallOptions>, "report">
+    return api.report(input, options)
   }
-  const call = async (method: "report" | "summary", input: object): Promise<unknown> => {
+  const call = async (input: object): Promise<unknown> => {
     try {
-      return await invoke(method, input)
+      return await invoke(input)
     } catch (e) {
       if (!isUnavailable(e)) throw e
       await sleep(RETRY_MS)
-      return await invoke(method, input)
+      return await invoke(input)
     }
   }
   return {
-    report: (period, sessionId) => call("report", sessionId ? { period, sessionId } : { period }) as Promise<Report>,
-    summary: () => call("summary", {}) as Promise<Summary>,
+    report: (period, sessionId) => call(sessionId ? { period, sessionId } : { period }) as Promise<Report>,
     skills: async (): Promise<SkillEntry[]> => {
       try {
         const skillApi = (client as { skill?: unknown } | null)?.skill as { list?: unknown } | undefined

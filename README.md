@@ -33,8 +33,7 @@ itself), measured by OpenCode on one session per agent and broken down
 into the items of each row (the share of a skill is an estimate from
 the size of its entry in the catalog, marked the same way), what
 starting a session costs per agent, and up to five recommendations, each
-with its figure and its setting. The footer of the home screen shows the
-tokens of the last 24 hours and of the last 5 hours.
+with its figure and its setting.
 
 Opened from inside a session, the page starts on that conversation
 (its root session and sub-agents) over the last 24 hours, with `all`

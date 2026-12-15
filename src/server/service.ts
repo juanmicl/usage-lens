@@ -3,7 +3,7 @@
 // inside a time budget. Every failure the user can act on is a ServiceError with one code
 // of the contract; a database that cannot be opened or read answers
 // db_schema_changed, like one that misses a column.
-import { PERIOD_MS, type ErrorCode, type Report, type ReportPeriod, type Summary } from "../shared/contract"
+import { PERIOD_MS, type ErrorCode, type Report, type ReportPeriod } from "../shared/contract"
 import { compute } from "../shared/compute"
 import { checkSchema, resolveDbPath } from "./db"
 import { openReadonly, type Db } from "./driver"
@@ -24,12 +24,10 @@ export class ServiceError extends Error {
   }
 }
 
-// The two answers behind the RPC methods: the full report of a period
-// (scoped to one conversation with a `sessionId`) and the 24-hour summary
-// for the badge.
+// The answer behind the RPC method: the report of a period, scoped to one
+// conversation with a `sessionId`.
 export type Service = {
   report(period: ReportPeriod, sessionId?: string): Promise<Report>
-  summary(): Promise<Summary>
 }
 
 // The seams of `createService`: `env` replaces process.env (tests pass a
@@ -88,14 +86,12 @@ export function createService(deps: ServiceDeps = {}): Service {
     return opening
   }
 
-  // One path for report and summary: the base loads always; the items load
-  // only when the caller wants sources and less than half the budget is
-  // gone. Sources left out — skipped or past the budget — are marked
-  // `{ truncated: true }` and the recommendations that need them are
-  // dropped; skipped and past the budget both is nothing measured at all,
-  // too_slow. The summary wants neither items nor sources, so the budget
-  // cannot refuse it: it answers the totals it has.
-  async function answer(period: ReportPeriod, sessionId: string | undefined, sources: boolean): Promise<Report> {
+  // One path for the report: the base loads always; the items load only
+  // when less than half the budget is gone. Sources left out — skipped or
+  // past the budget — are marked `{ truncated: true }` and the
+  // recommendations that need them are dropped; skipped and past the
+  // budget both is nothing measured at all, too_slow.
+  async function answer(period: ReportPeriod, sessionId: string | undefined): Promise<Report> {
     const handle = await database()
     const start = clock()
     const to = now()
@@ -103,27 +99,19 @@ export function createService(deps: ServiceDeps = {}): Service {
     const effective: ReportPeriod = period === "all" && !sessionId ? "24h" : period
     const from = effective === "all" ? null : to - PERIOD_MS[effective]
     const rows = loadBase(handle, from, to, sessionId)
-    const skipped = sources && clock() - start >= BUDGET_MS / 2
-    if (sources && !skipped) rows.items = loadItems(handle, from, to, rows.sessionIds)
-    const result = compute(rows, effective, to, { sources, session: rows.session })
-    if (sources) {
-      const slow = clock() - start > BUDGET_MS
-      if (skipped && slow) throw new ServiceError("too_slow", "The report took more than 5 seconds: try a shorter period")
-      if (skipped || slow) {
-        result.sources = { truncated: true }
-        result.recommendations = result.recommendations.filter((r) => !SOURCE_RULES.has(r.rule))
-      }
+    const skipped = clock() - start >= BUDGET_MS / 2
+    if (!skipped) rows.items = loadItems(handle, from, to, rows.sessionIds)
+    const result = compute(rows, effective, to, { sources: true, session: rows.session })
+    const slow = clock() - start > BUDGET_MS
+    if (skipped && slow) throw new ServiceError("too_slow", "The report took more than 5 seconds: try a shorter period")
+    if (skipped || slow) {
+      result.sources = { truncated: true }
+      result.recommendations = result.recommendations.filter((r) => !SOURCE_RULES.has(r.rule))
     }
     return result
   }
 
   return {
-    report: (period, sessionId) => answer(period, sessionId, true),
-    // The last 24 hours without the second query, reduced to what the badge
-    // shows.
-    summary: async () => {
-      const r = await answer("24h", undefined, false)
-      return { period: "24h", from: r.from, to: r.to, generatedAt: r.generatedAt, totals: r.totals }
-    },
+    report: (period, sessionId) => answer(period, sessionId),
   }
 }

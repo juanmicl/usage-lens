@@ -1,9 +1,8 @@
-// The terminal part: the page, the widget of the footer and the command
-// that opens the page. Each registration stands on its own, so one that
-// fails costs a toast and nothing else.
+// The terminal part: the page and the command that opens the page. Each
+// registration stands on its own, so one that fails costs a toast and
+// nothing else.
 import type { Plugin } from "@opencode/plugin/tui"
 import { UsagePage } from "./page"
-import { Widget } from "./widget"
 
 const ID = "usage-lens:tui"
 
@@ -36,9 +35,6 @@ const plugin: Plugin.Definition = {
           return <UsagePage context={context} back={back} sessionId={sessionId} />
         },
       }),
-    )
-    register(context, "the footer widget could not be registered", () =>
-      context.ui.slot({ append: "home.footer.status", render: () => <Widget context={context} /> }),
     )
     register(context, "the command /usage-lens could not be registered", () =>
       context.ui.slot({
