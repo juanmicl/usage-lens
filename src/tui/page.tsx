@@ -326,33 +326,32 @@ function StackedBar(props: { p: () => Palette; rows: Standing["rows"]; width: nu
 }
 
 const standingChildren = (s: Standing, row: StandingRow, hidden: boolean, mark: string): ChildRow[] => {
+  let items: ChildRow[]
   if (row.key === "skills") {
     // The split shares out the row by the size of each catalog entry, not by a
     // measure of its own: every figure is an estimate, marked so whatever the
     // answer of OpenCode said.
-    const items: ChildRow[] = row.names.map((n) => ({
+    items = row.names.map((n) => ({
       name: standingLabel(row.key, n.label, hidden),
-      figures: [`${fmt(s.coveredSteps > 0 ? n.tokens / s.coveredSteps : 0)} ≈`, `${fmt(n.tokens)} ≈`, pct(s.inPeriod > 0 ? n.tokens / s.inPeriod : 0)],
+      figures: [`${fmt(s.coveredSteps > 0 ? n.tokens / s.coveredSteps : 0)} ≈`, `${fmt(n.tokens)} ≈`, `${pct(s.inPeriod > 0 ? n.tokens / s.inPeriod : 0)} ≈`],
     }))
-    const extra = (row.count ?? 0) - row.names.length
-    if (extra > 0) items.push({ name: `+${extra} more`, figures: ["", "", ""] })
-    return items
+  } else if (row.key === "tools") {
+    items = row.names.map((n) => ({ name: standingLabel(row.key, n.label, hidden), figures: [`${fmt(n.tokens)}${mark}`, "", ""] }))
+  } else {
+    items = row.names.map((n) => ({
+      name: standingLabel(row.key, n.label, hidden),
+      figures: [
+        // Agent prompts differ per agent, so a blended per-request average across all steps would mislead.
+        row.key === "agent" ? "" : `${fmt(s.coveredSteps > 0 ? n.tokens / s.coveredSteps : 0)}${mark}`,
+        `${fmt(n.tokens)}${mark}`,
+        pct(s.inPeriod > 0 ? n.tokens / s.inPeriod : 0),
+      ],
+    }))
   }
-  if (row.key === "tools") {
-    const items: ChildRow[] = row.names.map((n) => ({ name: standingLabel(row.key, n.label, hidden), figures: [`${fmt(n.tokens)}${mark}`, "", ""] }))
-    const extra = (row.count ?? 0) - row.names.length
-    if (extra > 0) items.push({ name: `+${extra} more`, figures: ["", "", ""] })
-    return items
-  }
-  return row.names.map((n) => ({
-    name: standingLabel(row.key, n.label, hidden),
-    figures: [
-      // Agent prompts differ per agent, so a blended per-request average across all steps would mislead.
-      row.key === "agent" ? "" : `${fmt(s.coveredSteps > 0 ? n.tokens / s.coveredSteps : 0)}${mark}`,
-      `${fmt(n.tokens)}${mark}`,
-      pct(s.inPeriod > 0 ? n.tokens / s.inPeriod : 0),
-    ],
-  }))
+  // `count` is the whole for tools and skills; a row of labels says with `more` what it leaves out.
+  const extra = row.count !== undefined ? row.count - row.names.length : row.more ?? 0
+  if (extra > 0) items.push({ name: `+${extra} more`, figures: ["", "", ""] })
+  return items
 }
 
 /** What every request carries, measured by OpenCode on one session per agent: `null` while it is measured. */

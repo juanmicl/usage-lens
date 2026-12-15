@@ -59,6 +59,18 @@ describe("standing", () => {
     expect(rowOf(s, "other").inPeriod).toBe(40)                    // 36 of A, 4 of the one part that survived the malformed answer
     expect(rowOf(s, "tools")).toMatchObject({ count: 1, names: [{ label: "shell", tokens: 50 }] })
   })
+  it("says how many labels of a row the period holds beyond the three shown", () => {
+    const six = usage("live", [
+      part("a", "core/instructions", 10), part("b", "core/instructions", 60), part("c", "core/instructions", 30),
+      part("d", "core/instructions", 20), part("e", "core/instructions", 50), part("f", "core/instructions", 40),
+      part("codemode", "core/codemode", 5),
+    ], [])
+    const s = standingOf([A], [six], 3)
+    const row = rowOf(s, "instructions")
+    expect(row.names.map((n) => n.label)).toEqual(["b", "e", "f"])
+    expect(row.more).toBe(3)
+    expect(rowOf(s, "codemode").more).toBeUndefined()
+  })
   it("counts a source never seen in Other and in the total", () => {
     const s = standingOf([B], [usage("live", [part("thing", "vendor/thing", 7)], [])], 1)
     expect(s.rows).toHaveLength(1)

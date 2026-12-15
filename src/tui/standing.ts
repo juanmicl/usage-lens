@@ -12,7 +12,7 @@ export type StandingSample = { agent: string; sessionId: string; steps: number }
 export type SkillEntry = { id: string; name: string; description?: string; autoinvoke?: boolean }
 export type StandingName = { label: string; tokens: number }
 export type RowKey = "agent" | "instructions" | "tools" | "skills" | "codemode" | "other"
-export type StandingRow = { key: RowKey; name: string; perRequest: number; inPeriod: number; part: number; names: StandingName[]; count?: number }
+export type StandingRow = { key: RowKey; name: string; perRequest: number; inPeriod: number; part: number; names: StandingName[]; count?: number; more?: number }
 export type Standing = { rows: StandingRow[]; perRequest: number; inPeriod: number; agents: number; coveredSteps: number; totalSteps: number; estimated: boolean }
 
 export const STANDING_LIMIT = 6
@@ -118,6 +118,8 @@ export function standingOf(samples: readonly StandingSample[], usages: readonly 
   const rows: StandingRow[] = ROW_KEYS.map((key) => {
     const sum = period.get(key) ?? 0
     const split = key === "skills" && sum > 0 && skills.length > 0 ? skillSplit(sum, skills) : undefined
+    // The labels of a row whose names are only the heaviest three: how many the period holds beyond them, so the page can say "+N more". `tools` and `skills` tell it with `count`.
+    const held = byLabel.get(key)?.size ?? 0
     const names: StandingName[] =
       split
         ? split.names
@@ -139,6 +141,7 @@ export function standingOf(samples: readonly StandingSample[], usages: readonly 
       part: inPeriod > 0 ? sum / inPeriod : 0,
       names,
       count: key === "tools" ? leadTools.length : split?.count,
+      more: held > names.length ? held - names.length : undefined,
     }
   })
     .filter((r) => r.inPeriod > 0)
