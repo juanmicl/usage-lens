@@ -25,8 +25,8 @@ describe("standing", () => {
     expect(standingSamples([])).toEqual([])
   })
   it("sorts a source into its row, and one never seen into Other", () => {
-    expect([rowKeyOf("agent/orchestrator"), rowKeyOf("core/instructions"), rowKeyOf("core/cwd-instructions"), rowKeyOf("core/skill-guidance"), rowKeyOf("core/codemode"), rowKeyOf("core/mcp-guidance"), rowKeyOf("plugin/identity"), rowKeyOf("vendor/thing")])
-      .toEqual(["agent", "instructions", "instructions", "skills", "codemode", "codemode", "other", "other"])
+    expect([rowKeyOf("agent/orchestrator"), rowKeyOf("core/instructions"), rowKeyOf("core/cwd-instructions"), rowKeyOf("core/agent"), rowKeyOf("core/skill-guidance"), rowKeyOf("core/codemode"), rowKeyOf("core/mcp-guidance"), rowKeyOf("core/system"), rowKeyOf("core/system-model"), rowKeyOf("plugin/identity"), rowKeyOf("vendor/thing")])
+      .toEqual(["agent", "instructions", "instructions", "agent", "skills", "codemode", "codemode", "codemode", "codemode", "other", "other"])
   })
   it("weighs each sample by its steps", () => {
     const s = standingOf([A, B], [usageA, usageB], 10)
@@ -92,6 +92,8 @@ describe("standing", () => {
   })
   it("formats item labels by row kind and masks instruction paths when hidden", () => {
     expect(standingLabel("agent", "Agent prompt: orchestrator", false)).toBe("orchestrator")
+    // `core/agent` lands here too, and the host labels it without the prefix: nothing but that prefix may disappear.
+    expect(standingLabel("agent", "agent", true)).toBe("agent")
     expect(standingLabel("agent", "Agent prompt: orchestrator", true)).toBe("orchestrator")
     expect(standingLabel("instructions", "/home/u/code/alpha/AGENTS.md", false)).toBe("alpha/AGENTS.md")
     expect(standingLabel("instructions", "/home/u/code/alpha/AGENTS.md", true)).toMatch(/^file #[0-9a-f]{6}$/)

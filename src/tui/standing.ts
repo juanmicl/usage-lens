@@ -19,7 +19,7 @@ export const STANDING_LIMIT = 6
 
 // The rows in their own order, for the ties of the sort by weight.
 const ROW_KEYS: RowKey[] = ["agent", "instructions", "tools", "skills", "codemode", "other"]
-// `Instructions` are the files of the user; the `codemode` row holds what OpenCode writes itself: the text of Code Mode and the guidance of MCP.
+// `Instructions` are the files of the user; the `codemode` row holds what OpenCode writes itself: the text of Code Mode, the guidance of MCP and the base prompt of the harness.
 const ROW_NAMES: Record<RowKey, string> = { agent: "Agent prompt", instructions: "Instructions", tools: "Tools", skills: "Skills list", codemode: "OpenCode instructions", other: "Other" }
 
 /** The names of the six rows, in the order of `ROW_KEYS`: the band gives each a hue over this closed list, so that a row keeps its color whatever rows are shown. */
@@ -37,12 +37,12 @@ export function standingSamples(byAgent: Share[]): StandingSample[] {
   )
 }
 
-/** The row a source of the context belongs to: a prompt of the agent, the instructions, a tool, the skills, Code Mode, or other. */
+/** The row a source of the context belongs to: a prompt of the agent or an agent's own instructions, the instructions, a tool, the skills, Code Mode, or other. 2.5.1 sends the base prompt under `core/system` and `core/system-model`, an agent's instructions under `core/agent`. */
 export function rowKeyOf(source: string): RowKey {
-  if (source.startsWith("agent/")) return "agent"
+  if (source.startsWith("agent/") || source === "core/agent") return "agent"
   if (source === "core/instructions" || source === "core/cwd-instructions") return "instructions"
   if (source === "core/skill-guidance") return "skills"
-  return source === "core/codemode" || source === "core/mcp-guidance" ? "codemode" : "other"
+  return source === "core/codemode" || source === "core/mcp-guidance" || source === "core/system" || source === "core/system-model" ? "codemode" : "other"
 }
 
 // A token count that is not a finite number of 0 or more reads as none.
