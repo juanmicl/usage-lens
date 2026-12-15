@@ -168,11 +168,18 @@ export function formatRange(period: ReportPeriod, from: number, to: number): str
   return fmt.formatRange(new Date(from), new Date(end))
 }
 
-/** The keys of the page, for the footer: a key or two, then what it does. The four arrows are glyphs, as in the footers of the host: in words the line is 86 cells and wraps below 90 columns. */
-export const HELP = "← → period · ↑ ↓ pgup pgdn home end scroll · h names · r refresh · Esc back"
+/** One group of the keys of the footer: the keys, and what they do. */
+export type HelpGroup = { keys: string; does: string }
 
-/** The footer keys: `HELP` when no session is open, or with `s` to toggle scope while staying on one 80-column line. */
-export function helpText(hasSession: boolean, inSession: boolean): string {
-  if (!hasSession) return HELP
-  return `← → period · s ${inSession ? "all" : "session"} · ↑ ↓ scroll · h names · r refresh · Esc back`
+/** The groups of the footer, in order: with `s` to toggle scope only when a session is open, on one line of 80 columns. */
+export function helpGroups(hasSession: boolean, inSession: boolean): HelpGroup[] {
+  const groups: HelpGroup[] = [{ keys: "← →", does: "period" }]
+  if (hasSession) groups.push({ keys: "s", does: inSession ? "all" : "session" })
+  groups.push(
+    hasSession ? { keys: "↑ ↓", does: "scroll" } : { keys: "↑ ↓ pgup pgdn home end", does: "scroll" },
+    { keys: "h", does: "names" },
+    { keys: "r", does: "refresh" },
+    { keys: "Esc", does: "back" },
+  )
+  return groups
 }

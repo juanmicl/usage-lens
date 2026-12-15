@@ -12,7 +12,7 @@ import { PERIODS, SESSION_PERIODS, type Recommendation, type Report, type Report
 import { fmt, pct } from "../shared/format"
 import { createLens, errorCode } from "./client"
 import { standingLabel, standingNote, standingOf, standingSamples, standingSkillsNote, STANDING_ROW_NAMES, type Standing, type StandingRow } from "./standing"
-import { barText, colorIndex, cutEnd, errorText, formatRange, helpText, huePlaces, layoutFor, nextPeriod, shadeOf, stackedWidths, visibleProject, visibleTitle, type Layout } from "./view"
+import { barText, colorIndex, cutEnd, errorText, formatRange, helpGroups, huePlaces, layoutFor, nextPeriod, shadeOf, stackedWidths, visibleProject, visibleTitle, type HelpGroup, type Layout } from "./view"
 
 type TuiContext = Plugin.Context
 type Theme = TuiContext["theme"]
@@ -510,6 +510,11 @@ const cache = (t: Report["totals"]): Part[] => {
   ]
 }
 
+// The footer: every key bold in the base color, what it does muted, three
+// spaces between the groups and no dot between them.
+const footerParts = (groups: HelpGroup[]): Part[] =>
+  groups.flatMap((g, i): Part[] => [...(i > 0 ? [["   ", "muted"] as Part] : []), [g.keys, "bold"], [" ", "muted"], [g.does, "muted"]])
+
 /** The page with a report in it. `r` never changes under it: a new report draws a new one. The tables are drawn again when the layout changes (the columns, or the cells of a bar), and then only. */
 function Report(props: { p: () => Palette; r: Report; standing: Standing | null; hidden: boolean; loading: boolean; width: number }) {
   const inSession = props.r.session !== undefined
@@ -697,7 +702,7 @@ export function UsagePage(props: { context: TuiContext; back: () => void; sessio
         </box>
       </scrollbox>
       <box flexShrink={0} paddingLeft={2} paddingRight={2} paddingTop={1}>
-        <text fg={palette().muted}>{helpText(Boolean(props.sessionId), inSession())}</text>
+        <Line p={palette} parts={footerParts(helpGroups(Boolean(props.sessionId), inSession()))} />
       </box>
     </box>
   )

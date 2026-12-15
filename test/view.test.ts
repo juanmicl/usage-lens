@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { HELP, barText, colorIndex, cutEnd, errorText, formatRange, helpText, huePlaces, layoutFor, nextPeriod, shadeOf, stackedWidths, visibleFile, visibleProject, visibleTitle, widgetText } from "../src/tui/view"
+import { barText, colorIndex, cutEnd, errorText, formatRange, helpGroups, huePlaces, layoutFor, nextPeriod, shadeOf, stackedWidths, visibleFile, visibleProject, visibleTitle, widgetText, type HelpGroup } from "../src/tui/view"
 import { SESSION_PERIODS, type Summary } from "../src/shared/contract"
 import { STANDING_ROW_NAMES } from "../src/tui/standing"
 describe("view", () => {
@@ -34,22 +34,25 @@ describe("view", () => {
     const s: Summary = { period: "24h", from: 0, to: 1, generatedAt: 1, totals: { tokens: { input: 18_020, output: 100, reasoning: 0, cacheRead: 1_010, cacheWrite: 0 }, steps: 1, conversations: 1, subagents: 0, last5h: { tokens: 110, perHour: 22 } } }
     expect(widgetText(s)).toBe("24 h 19k · 5 h 110")
   })
-  it("names the keys, the six of scroll included, on one line of 80 columns", () => {
-    expect(HELP).toBe("← → period · ↑ ↓ pgup pgdn home end scroll · h names · r refresh · Esc back")
-    expect(HELP.length).toBeLessThanOrEqual(76)
-  })
-  it("adds the scope toggle to the footer only when a session is open, keeping it on one line of 80 columns", () => {
-    expect(helpText(false, false)).toBe(HELP)
-    expect(helpText(false, true)).toBe(HELP)
-    const inSession = helpText(true, true)
-    const inAll = helpText(true, false)
-    expect(inSession).toContain("s all")
-    expect(inSession).not.toContain("s session")
-    expect(inAll).toContain("s session")
-    expect(inAll).not.toContain("s all")
-    for (const line of [inSession, inAll]) {
-      expect(line.length).toBeLessThanOrEqual(76)
-      for (const token of ["← → period", "scroll", "h names", "r refresh", "Esc back"]) expect(line).toContain(token)
+  it("gives the groups of the footer in order, without a dot, on one line of 80 columns", () => {
+    const joined = (gs: HelpGroup[]) => gs.map((g, i) => `${i === 0 ? "" : "   "}${g.keys} ${g.does}`).join("")
+    const without = helpGroups(false, false)
+    expect(without).toEqual([
+      { keys: "← →", does: "period" },
+      { keys: "↑ ↓ pgup pgdn home end", does: "scroll" },
+      { keys: "h", does: "names" },
+      { keys: "r", does: "refresh" },
+      { keys: "Esc", does: "back" },
+    ])
+    expect(joined(without)).toHaveLength(75)
+    const inSession = helpGroups(true, true)
+    const inAll = helpGroups(true, false)
+    expect(inSession.map((g) => [g.keys, g.does])).toEqual([["← →", "period"], ["s", "all"], ["↑ ↓", "scroll"], ["h", "names"], ["r", "refresh"], ["Esc", "back"]])
+    expect(inAll.map((g) => [g.keys, g.does])).toEqual([["← →", "period"], ["s", "session"], ["↑ ↓", "scroll"], ["h", "names"], ["r", "refresh"], ["Esc", "back"]])
+    expect(joined(inSession)).toHaveLength(64)
+    for (const gs of [without, inSession, inAll]) {
+      expect(joined(gs).length).toBeLessThanOrEqual(76)
+      for (const g of gs) { expect(g.keys).not.toContain("·"); expect(g.does).not.toContain("·") }
     }
   })
   it("formats the range of every period, and avoids RangeError when from >= to", () => {
