@@ -141,10 +141,10 @@ describe("the split of the skills row", () => {
     const skills = [skill("alpha", "Alpha", "a".repeat(100)), skill("beta", "Beta", "b".repeat(200)), skill("gamma", "Gam", "g".repeat(8)), skill("delta", "D", "d".repeat(50))]
     const s = standingOf([B], [usage(400)], 1, skills)
     const row = s.rows.find((r) => r.key === "skills")!
-    // weights 195, 293, 101, 141 + 435 of fixed preamble = 1165 chars
-    expect(entryOf(s, "beta").tokens).toBeCloseTo(400 * (293 / 1165), 6)
-    expect(entryOf(s, "alpha").tokens).toBeCloseTo(400 * (195 / 1165), 6)
-    expect(entryOf(s, "delta").tokens).toBeCloseTo(400 * (141 / 1165), 6)
+    // weights 195, 293, 101, 141 + 433 of fixed preamble = 1163 chars
+    expect(entryOf(s, "beta").tokens).toBeCloseTo(400 * (293 / 1163), 6)
+    expect(entryOf(s, "alpha").tokens).toBeCloseTo(400 * (195 / 1163), 6)
+    expect(entryOf(s, "delta").tokens).toBeCloseTo(400 * (141 / 1163), 6)
     expect(row.names.map((n) => n.label)).toEqual(["beta", "alpha", "delta"])
     expect(row.count).toBe(4)
     // The fixed guidance preamble stays out of the split.

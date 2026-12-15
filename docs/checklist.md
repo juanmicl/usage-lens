@@ -338,8 +338,7 @@ the list lives in `packages/core/src/skill/instructions.ts`, not in
 tags `<available_skills>` and `</available_skills>` of 18 and 19
 characters, and the 4 newlines that join them — 433 together, which
 reproduces the rendered list of that template exactly, entry by entry,
-with the 85 of an entry. The constant in the code keeps the 435 of the
-first count. They replace two guesses, of 400 and 60.
+with the 85 of an entry. They replace two guesses, of 400 and 60.
 
 ### Parity
 

@@ -61,7 +61,7 @@ const isPart = (p: ContextPart): boolean => !!p && typeof p.label === "string" &
 // split stays an estimate; the count is written in docs/checklist.md. The
 // rest of core/skill-guidance is fixed guidance, kept out of the split so
 // no skill is over-attributed it.
-const SKILL_OVERHEAD_CHARS = 435
+const SKILL_OVERHEAD_CHARS = 433
 const SKILL_ENTRY_CHARS = 85
 
 /** The share of `sum` that each skill of the catalog takes, by the size of its entry, heaviest first, three at most. Only what OpenCode advertises takes a share: it omits skills without a description, or with `autoinvoke: false`, from `<available_skills>`. */
