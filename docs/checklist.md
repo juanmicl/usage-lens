@@ -313,6 +313,17 @@ and observation next to each line:
 - [ ] From inside a session, open the page with `/usage-lens`, press `esc`,
       and write down where you land (the page you came from). — date,
       observation:
+- [ ] Press `h` on a session opened from a subdirectory, or on another machine: the
+      files of instructions under "What every request carries" are codes there too. —
+      date, observation:
+- [ ] Open the page where no agent has a prompt of its own: the row "Agent prompt" is
+      absent, and the base prompt stands under "OpenCode instructions". — date,
+      observation:
+- [ ] With the server of OpenCode stopped, open the page: "measuring…" ends within
+      about fifteen seconds and the rest of the page stands; `r` brings the figures
+      back once it answers. — date, observation:
+- [ ] Note how long a cold measure takes on this machine (the band appears after the
+      report). — date, observation:
 
 The error of a missing database is held by the tests (`test/service.test.ts`,
 `test/entry.test.ts`, `test/view.test.ts`); it cannot be produced on a
@@ -339,6 +350,12 @@ tags `<available_skills>` and `</available_skills>` of 18 and 19
 characters, and the 4 newlines that join them — 433 together, which
 reproduces the rendered list of that template exactly, entry by entry,
 with the 85 of an entry. They replace two guesses, of 400 and 60.
+
+The fifteen seconds of the two calls: measured on 2026-12-15 by the
+review, on its harness, with a local server that never answers; the
+lens gave up after 15,017 ms on Node 24.14 and 15,008 ms on
+Bun 1.2.21; on the page the wait ended at 15.6 s and the rest of the
+page stood.
 
 ### Parity
 

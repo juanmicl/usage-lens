@@ -28,7 +28,7 @@ hours with its rate an hour. Below it: tokens by agent and by model, the
 five largest conversations, what entered the context by source (an
 estimate, marked with an approximate sign), what starting a session
 costs per agent, and up to five recommendations, each with its figure
-and its setting. Below them: what every request carries whatever the
+and its setting. From 100 columns, below them: what every request carries whatever the
 conversation (the prompt of the agent, the files of instructions, the
 tools, the skills, the instructions of OpenCode itself), measured by
 OpenCode on one session per agent and broken down into the items of
