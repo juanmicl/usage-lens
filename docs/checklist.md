@@ -412,3 +412,18 @@ the install (one failure of the CLI the evening before, at 23:40: an
 registry holds the five files of the build of the repository, identical
 byte for byte; and in an empty directory `npm install --ignore-scripts
 opencode-usage-lens@0.1.0` brings the package with its three peers.
+
+### Run of 2026-12-15 (owner)
+
+Before the release of 0.3.0. Installed from the bench copy, built from
+`main` at `7c4bd82` that day. The owner tried the page in his terminal,
+on OpenCode 2.5.1 (its log says 2.5.1 since 2026-12-09), and reports
+that all is correct. Changed after what he saw on the days before: the
+band "What every request carries", too narrow inside a column; two rows
+of one color in its bar; the row "Code Mode and MCP", which said
+nothing to him and is "OpenCode instructions"; and the keys of the
+footer, now in bold and without dots, the same from the home screen as
+from a session. The lines of the list above were not ticked one by one.
+The one output of the band he pasted is of 2026-12-11: 8.23k tokens in
+every request and 2.14m in the period (a million read "m" until
+0.3.0), measured on 4 agents, 100.0 % of the steps.

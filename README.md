@@ -61,7 +61,7 @@ leaves the machine; with a remote server the report travels to the
 terminal as the rest of the data of OpenCode does. The page shows the
 titles and the folder names of the five largest conversations and,
 under each file of instructions, its folder and its name; `h` hides
-them. Built for OpenCode 2.5.0; it ran there on 2026-12-09.
+them. Built for OpenCode 2.5.0; it ran on 2.5.1 on 2026-12-15.
 
 ## Development
 
