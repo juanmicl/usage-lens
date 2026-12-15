@@ -26,10 +26,12 @@ describe("compute: totals and shares", () => {
     expect(r.byAgent.map((a) => [a.key, a.sample])).toEqual([["orchestrator", "ses_r1"], ["old-agent", "ses_old"], ["fixer", "ses_c1"]])
     expect(r.byModel.map((a) => a.sample)).toEqual(["ses_r1", "ses_old", "ses_r2"])
   })
-  it("takes the smallest id between two sessions of a key with the same steps", () => {
+  it("takes the smallest id between two sessions of a key with the same steps, in either order of the steps", () => {
     const rows = fixtureRows()
-    // ses_a is listed first on purpose: with the larger id last, "last session wins" would pass too.
     rows.steps = [step("ses_a", 1, "x", 10, 0, M.main), step("ses_a", 2, "x", 10, 0, M.main), step("ses_b", 3, "x", 10, 0, M.main), step("ses_b", 4, "x", 10, 0, M.main)]
+    expect(compute(rows, "7d", NOW, { sources: false }).byAgent[0].sample).toBe("ses_a")
+    // The same two sessions, listed the other way round: neither "first wins" nor "last wins" may pass both.
+    rows.steps = [step("ses_b", 1, "x", 10, 0, M.main), step("ses_b", 2, "x", 10, 0, M.main), step("ses_a", 3, "x", 10, 0, M.main), step("ses_a", 4, "x", 10, 0, M.main)]
     expect(compute(rows, "7d", NOW, { sources: false }).byAgent[0].sample).toBe("ses_a")
   })
 })

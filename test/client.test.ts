@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { readFileSync } from "node:fs"
 import { OpenCode } from "@opencode/client"
 import { createLens, errorCode } from "../src/tui/client"
 import { RPC_ID } from "../src/shared/contract"
@@ -117,6 +118,10 @@ describe("the standing cost through the real client", () => {
     }
     expect(requests.every((r) => r.body === undefined)).toBe(true)
     expect(usages[0]?.prompt.system?.[0].tokens).toBe(25)
+  })
+  it("pins the fifteen seconds of the two calls, at the sites where they are passed", () => {
+    const src = readFileSync(new URL("../src/tui/client.ts", import.meta.url), "utf8")
+    expect([...src.matchAll(/AbortSignal\.timeout\((\d[\d_]*)\)/g)].map((m) => Number(m[1].replace(/_/g, "")))).toEqual([15_000, 15_000])
   })
   it("gives every usage call a timeout, so a call that never answers gives up", async () => {
     const requests: Recorded[] = []
