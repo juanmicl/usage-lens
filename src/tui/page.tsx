@@ -552,8 +552,8 @@ function Pending(props: { p: () => Palette; period: ReportPeriod; inSession: boo
 }
 
 // What the page says when its keys were refused.
-const KEYS_REFUSED = "The keys of this page could not be registered: the period, h, r and the scroll do nothing. Esc still goes back."
-const KEYS_AND_ESC_REFUSED = "The keys of this page could not be registered, Esc included. Use the keys of OpenCode to leave it."
+const KEYS_REFUSED = "The keys of this page could not be registered: the period, h, r and the scroll do nothing; esc still goes back."
+const KEYS_AND_ESC_REFUSED = "The keys of this page could not be registered, esc included. Use the keys of OpenCode to leave it."
 
 /** `back` is where Esc goes: the route the reader came from, kept by the entry of the plugin. */
 export function UsagePage(props: { context: TuiContext; back: () => void; sessionId?: string }): JSX.Element {
