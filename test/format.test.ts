@@ -3,10 +3,10 @@ import { fmt, fmtWhole, hiddenName, pct } from "../src/shared/format"
 describe("fmt", () => {
   it("compacts counts", () => {
     expect(fmt(1_370_000_000)).toBe("1.37b")
-    expect(fmt(43_050_000)).toBe("43.05m")
+    expect(fmt(43_050_000)).toBe("43.05M")
     expect(fmt(999_949)).toBe("999.95k")
-    expect(fmt(999_999)).toBe("1m")
-    expect(fmt(1_000_000)).toBe("1m")
+    expect(fmt(999_999)).toBe("1M")
+    expect(fmt(1_000_000)).toBe("1M")
     expect(fmt(13_840)).toBe("13.84k")
     expect(fmt(999)).toBe("999")
     expect(fmt(0)).toBe("0")
@@ -21,10 +21,10 @@ describe("fmt", () => {
 describe("fmtWhole", () => {
   it("compacts counts without decimals", () => {
     expect(fmtWhole(1_940_000_000)).toBe("2b")
-    expect(fmtWhole(40_510_000)).toBe("41m")
+    expect(fmtWhole(40_510_000)).toBe("41M")
     expect(fmtWhole(19_130)).toBe("19k")
     expect(fmtWhole(820)).toBe("820")
-    expect(fmtWhole(999_949)).toBe("1m")
+    expect(fmtWhole(999_949)).toBe("1M")
     expect(fmtWhole(NaN)).toBe("NaN")
   })
 })

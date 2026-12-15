@@ -2,7 +2,7 @@
 
 const UNITS: [number, string][] = [
   [1e9, "b"],
-  [1e6, "m"],
+  [1e6, "M"],
   [1e3, "k"],
 ]
 
@@ -16,12 +16,12 @@ export function fmt(n: number): string {
   }
   let i = UNITS.findIndex(([unit]) => n >= unit)
   let text = (n / UNITS[i][0]).toFixed(2)
-  // Rounded up to the next order: fall back to the larger unit ("999999" -> "1m")
+  // Rounded up to the next order: fall back to the larger unit ("999999" -> "1M")
   while (text === "1000.00" && i > 0) text = (n / UNITS[--i][0]).toFixed(2)
   return text.replace(/\.?0+$/, "") + UNITS[i][1]
 }
 
-/** Compact count without decimals, for the footer: 1_940_000_000 -> "2b", 40_510_000 -> "41m", 820 -> "820". */
+/** Compact count without decimals, for the footer: 1_940_000_000 -> "2b", 40_510_000 -> "41M", 820 -> "820". */
 export function fmtWhole(n: number): string {
   if (!(n >= 1000)) {
     const r = Math.round(n)
@@ -29,7 +29,7 @@ export function fmtWhole(n: number): string {
   }
   let i = UNITS.findIndex(([unit]) => n >= unit)
   let text = String(Math.round(n / UNITS[i][0]))
-  // Rounded up to the next order: fall back to the larger unit ("999_949" -> "1m")
+  // Rounded up to the next order: fall back to the larger unit ("999_949" -> "1M")
   while (text === "1000" && i > 0) text = String(Math.round(n / UNITS[--i][0]))
   return text + UNITS[i][1]
 }
