@@ -117,8 +117,8 @@ it("answers the report without a cost when the price list does not answer", asyn
   }
 })
 it("gives up on the price list at its cap, and keeps the report whole", async () => {
-  let t = 0
-  const r = await createService({ env: env(), clock: () => (t += 1_000), now: () => NOW, catalog: () => new Promise<unknown>(() => {}), priceWaitMs: 10 }).report("7d")
+  const t0 = performance.now()
+  const r = await createService({ env: env(), clock: () => (performance.now() - t0) * 10, now: () => NOW, catalog: () => new Promise<unknown>(() => {}), priceWaitMs: 300 }).report("7d")
   expect(r.totals.cost).toEqual({ unavailable: true })
   expect(r.sources).toHaveLength(5)
   expect(PRICE_WAIT_MS).toBe(2_000)
