@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest"
+import { costAt, priceIndex, priceOf, pricesOf, type ModelCost } from "../src/shared/price"
+
+const cost = (input: number, output: number, cacheRead: number, cacheWrite: number, tierSize?: number): ModelCost => ({ input, output, cacheRead, cacheWrite, ...(tierSize === undefined ? {} : { tierSize }) })
+const tokens = (input: number, output = 0, reasoning = 0, cacheRead = 0, cacheWrite = 0) => ({ input, output, reasoning, cacheRead, cacheWrite })
+// What the catalog answers: a cost carries `cache: { read, write }` and a tier `{ type: "context", size }`.
+const rawCost = (input: number, output: number, read: number, write: number, size?: number) => ({ input, output, cache: { read, write }, ...(size === undefined ? {} : { tier: { type: "context", size } }) })
+const rawModel = (providerID: unknown, id: unknown, cost: unknown[], modelID: unknown = id) => ({ providerID, id, modelID, cost })
+
+describe("pricesOf", () => {
+  it("keeps what prices a step, and leaves out a cost it cannot read", () => {
+    expect(pricesOf([
+      rawModel("prov", "m", [rawCost(1, 2, 0.1, 1), rawCost(2, 3, 0.2, 2, 200_000)]),
+      rawModel("prov", "odd", [rawCost(1, 2, Number.NaN, 1), "not a cost"]),
+      rawModel("prov", "alias", [rawCost(5, 6, 0.5, 5)], "raw"),
+      rawModel("prov", "no-id", [rawCost(1, 1, 0, 1)], 7),
+      rawModel(7, "x", [rawCost(1, 1, 0, 1)]),
+      null,
+    ])).toEqual([
+      { provider: "prov", id: "m", modelId: "m", costs: [cost(1, 2, 0.1, 1), cost(2, 3, 0.2, 2, 200_000)] },
+      { provider: "prov", id: "odd", modelId: "odd", costs: [] },
+      { provider: "prov", id: "alias", modelId: "raw", costs: [cost(5, 6, 0.5, 5)] },
+      { provider: "prov", id: "no-id", modelId: "no-id", costs: [cost(1, 1, 0, 1)] },
+    ])
+    expect(pricesOf(undefined)).toEqual([])
+    expect(pricesOf({ data: [] })).toEqual([])
+  })
+})
+
+describe("costAt", () => {
+  it("takes the tier of the context, and the cost without a tier under the first", () => {
+    const costs = [cost(1.25, 10, 0.125, 1.5625), cost(2.5, 15, 0.25, 3.125, 200_000)]
+    expect(costAt(costs, 199_999)).toBe(costs[0])
+    expect(costAt(costs, 200_000)).toBe(costs[1])
+    expect(costAt(costs, 1e9)).toBe(costs[1])
+  })
+  it("answers undefined under every tier, and without a cost", () => {
+    expect(costAt([cost(2.5, 15, 0.25, 3.125, 200_000)], 1_000)).toBeUndefined()
+    expect(costAt([], 1_000)).toBeUndefined()
+  })
+})
+
+describe("priceOf", () => {
+  it("prices the five counters, the reasoning as output", () => {
+    const c = cost(3, 15, 0.3, 3.75)
+    expect(priceOf(tokens(1_000_000), c)).toBe(3)
+    expect(priceOf(tokens(0, 1_000_000), c)).toBe(15)
+    expect(priceOf(tokens(0, 0, 200_000), c)).toBe(3)
+    expect(priceOf(tokens(0, 0, 0, 1_000_000), c)).toBe(0.3)
+    expect(priceOf(tokens(0, 0, 0, 0, 1_000_000), c)).toBe(3.75)
+    expect(priceOf(tokens(1_000, 2_000, 500, 3_000, 4_000), cost(1, 10, 0.5, 2))).toBeCloseTo(0.001 + 0.025 + 0.0015 + 0.008, 12)
+  })
+  it("reads a zero as a price", () => {
+    expect(priceOf(tokens(1_000_000, 1_000_000, 0, 1_000_000, 1_000_000), cost(0, 0, 0, 0))).toBe(0)
+  })
+})
+
+describe("priceIndex", () => {
+  it("meets a model by provider and id, then by provider and modelID, never blind to the provider", () => {
+    const lookup = priceIndex([
+      { provider: "a", id: "m", modelId: "m", costs: [cost(1, 1, 0, 1)] },
+      { provider: "b", id: "m", modelId: "m", costs: [cost(2, 1, 0, 1)] },
+      { provider: "a", id: "alias", modelId: "raw", costs: [cost(5, 1, 0, 1)] },
+      { provider: "a", id: "none", modelId: "none", costs: [] },
+    ])
+    expect(lookup("a", "m")).toEqual([cost(1, 1, 0, 1)])
+    expect(lookup("b", "m#max")).toEqual([cost(2, 1, 0, 1)])   // the variant is not read
+    expect(lookup("a", "raw")).toEqual([cost(5, 1, 0, 1)])     // by modelID, inside the provider
+    expect(lookup("c", "raw")).toBeUndefined()
+    expect(lookup("c", "m")).toBeUndefined()
+    expect(lookup("a", "none")).toBeUndefined()
+    expect(lookup("?", "?")).toBeUndefined()
+  })
+})
