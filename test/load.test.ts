@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, expect, it } from "vitest"
 import { openReadonly } from "../src/server/driver"
-import { loadBase, loadItems, modelKey } from "../src/server/load"
+import { loadBase, loadItems, modelKey, modelProvider } from "../src/server/load"
 import { createFixtureDb } from "./fixture-db"
 import { FROM, H, NOW, T0, TO, fixtureRows } from "./rows"
 const dirs: string[] = []
@@ -20,10 +20,18 @@ it("modelKey adds the variant unless it is the default", () => {
   expect(modelKey({ id: "glm-5.3-flash", variant: "default" })).toBe("glm-5.3-flash")
   expect(modelKey(undefined)).toBe("?")
 })
+it("modelProvider answers the provider of the model, or ? without one", () => {
+  expect(modelProvider({ id: "glm-5.4", providerID: "zai-coding-plan" })).toBe("zai-coding-plan")
+  expect(modelProvider({ id: "glm-5.4" })).toBe("?")
+  expect(modelProvider({ id: "glm-5.4", providerID: "" })).toBe("?")
+  expect(modelProvider({ id: "glm-5.4", providerID: 7 })).toBe("?")
+  expect(modelProvider(undefined)).toBe("?")
+})
 it("loadBase reads the steps of the window, their sessions and the compactions", async () => {
   const rows = loadBase(await fixture(), FROM, TO)
   expect(sorted(rows.steps)).toEqual(sorted(fixtureRows().steps))
   expect(rows.steps).toHaveLength(12)                                 // neither the running step nor the one at the exclusive end
+  expect([...new Set(rows.steps.map((s) => s.provider))]).toEqual(["prov"])   // the providerID of each message, as the fixture database writes it
   expect(rows.compactions).toEqual(fixtureRows().compactions)
   expect(rows.sessions.map((s) => s.id).sort()).toEqual(["ses_c1", "ses_old", "ses_r1", "ses_r2"])
   expect(rows.projectName("p1")).toBe("alpha")
@@ -113,7 +121,7 @@ it("skips the rows a forked session copied from its parent, keeps its own", asyn
   w.close()
   const db = await openReadonly(path)
   const steps = loadBase(db, FROM, TO).steps
-  expect(steps.filter((s) => s.sessionId === "ses_f")).toEqual([{ sessionId: "ses_f", time: T0 + 25 * H, agent: "orchestrator", model: "?", tokens: { input: 11, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 } }])
+  expect(steps.filter((s) => s.sessionId === "ses_f")).toEqual([{ sessionId: "ses_f", time: T0 + 25 * H, agent: "orchestrator", model: "?", provider: "?", tokens: { input: 11, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 } }])
   expect(steps.filter((s) => s.sessionId === "ses_f2")).toHaveLength(1)   // the fork with unknown creation time keeps its row
   expect(loadItems(db, FROM, TO).filter((i) => i.sessionId === "ses_f")).toEqual([])
   const scoped = loadBase(db, FROM, TO, "ses_r1")                     // the guard holds on a scoped load too

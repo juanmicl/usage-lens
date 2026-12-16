@@ -6,7 +6,7 @@ export const FROM = NOW - 168 * H
 export const TO = NOW
 export const M = { main: "glm-5.4#max", flash: "glm-5.3-flash", old: "old#max" }
 export const step = (sessionId: string, h: number, agent: string, ctx: number, output: number, model: string, cacheRead = 0): StepRow =>
-  ({ sessionId, time: T0 + h * H, agent, model, tokens: { input: ctx - cacheRead, output, reasoning: 0, cacheRead, cacheWrite: 0 } })
+  ({ sessionId, time: T0 + h * H, agent, model, provider: "prov", tokens: { input: ctx - cacheRead, output, reasoning: 0, cacheRead, cacheWrite: 0 } })
 export function fixtureRows(): Rows {
   return {
     sessions: [

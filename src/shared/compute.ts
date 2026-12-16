@@ -4,7 +4,7 @@ import { PERIOD_MS, type Report, type ReportPeriod, type ReportSession, type Sha
 import { recommend, type RecommendStats } from "./recommend"
 
 export type SessionRow = { id: string; parentId: string | null; projectId: string; agent: string; title: string; timeCreated: number | null; timeUpdated: number | null }
-export type StepRow = { sessionId: string; time: number; agent: string; model: string; tokens: Tokens }
+export type StepRow = { sessionId: string; time: number; agent: string; model: string; provider: string; tokens: Tokens } // provider: as the message names it, "?" without one
 export type ItemRow = { sessionId: string; time: number; kind: "tool" | "prompt" | "subagent-result" | "notice"; name: string; size: number }
 export type Rows = {
   sessions: SessionRow[]

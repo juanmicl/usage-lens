@@ -23,6 +23,12 @@ export function modelKey(model: { id: string; variant?: string } | undefined): s
   return model.variant && model.variant !== "default" ? `${model.id}#${model.variant}` : model.id
 }
 
+// The provider of the model, as the message names it; `?` without one. The
+// report does not read it yet: the price of a token depends on it (#6).
+export function modelProvider(model: { id?: unknown; variant?: unknown; providerID?: unknown } | undefined): string {
+  return model && typeof model.providerID === "string" && model.providerID !== "" ? model.providerID : "?"
+}
+
 // A forked session (fork_session_id set) copies its parent's rows, tokens
 // included, with their original times; rows older than the fork are the
 // parent's history and must not count again. A row without a session, or a
@@ -108,6 +114,7 @@ function stepsOf(rows: Row[], byId: Map<string, SessionRow>): StepRow[] {
       time: typeof created === "number" && Number.isFinite(created) ? created : num(r.time_created),
       agent: str(d.agent) || byId.get(sessionId)?.agent || "?",
       model: modelKey(d.model as { id: string; variant?: string } | undefined),
+      provider: modelProvider(d.model as { providerID?: unknown } | undefined),
       tokens: { input: tokens.input, output: num(tokens.output), reasoning: num(tokens.reasoning), cacheRead: num(cache.read), cacheWrite: num(cache.write) },
     })
   }

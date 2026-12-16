@@ -50,7 +50,7 @@ describe("compute: conversations and fixed cost", () => {
   it("counts the whole context of the first step as the fixed cost", () => {
     const rows = fixtureRows()
     rows.sessions.push({ id: "ses_f", parentId: null, projectId: "p1", agent: "new-agent", title: "F", timeCreated: T0 + H, timeUpdated: T0 + H })
-    rows.steps.push({ sessionId: "ses_f", time: T0 + H, agent: "new-agent", model: M.main, tokens: { input: 100, output: 0, reasoning: 0, cacheRead: 400, cacheWrite: 500 } })
+    rows.steps.push({ sessionId: "ses_f", time: T0 + H, agent: "new-agent", model: M.main, provider: "prov", tokens: { input: 100, output: 0, reasoning: 0, cacheRead: 400, cacheWrite: 500 } })
     const r = compute(rows, "7d", NOW, { sources: false })
     expect(r.fixedCost).toEqual([
       { agent: "fixer", median: 500, samples: 1 },
@@ -97,7 +97,7 @@ describe("compute: edges", () => {
   it("gives a zero share, not NaN, when the only step has every counter at 0", () => {
     const rows: Rows = {
       sessions: [{ id: "s", parentId: null, projectId: "p", agent: "x", title: "S", timeCreated: null, timeUpdated: null }],
-      steps: [{ sessionId: "s", time: T0, agent: "x", model: M.main, tokens: { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 } }],
+      steps: [{ sessionId: "s", time: T0, agent: "x", model: M.main, provider: "prov", tokens: { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 } }],
       items: [], compactions: [], projectName: () => "p",
     }
     const r = compute(rows, "7d", NOW, { sources: false })
@@ -141,8 +141,8 @@ describe("compute: sources", () => {
     const rows: Rows = {
       sessions: [{ id: "s", parentId: null, projectId: "p", agent: "x", title: "S", timeCreated: null, timeUpdated: null }],
       steps: [
-        { sessionId: "s", time: T0 + H, agent: "x", model: M.main, tokens: { input: 1000, output: 100, reasoning: 500, cacheRead: 0, cacheWrite: 0 } },
-        { sessionId: "s", time: T0 + 2 * H, agent: "x", model: M.main, tokens: { input: 1900, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 } },
+        { sessionId: "s", time: T0 + H, agent: "x", model: M.main, provider: "prov", tokens: { input: 1000, output: 100, reasoning: 500, cacheRead: 0, cacheWrite: 0 } },
+        { sessionId: "s", time: T0 + 2 * H, agent: "x", model: M.main, provider: "prov", tokens: { input: 1900, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 } },
       ],
       items: [{ sessionId: "s", time: T0 + 1.5 * H, kind: "prompt", name: "", size: 300 }],
       compactions: [], projectName: () => "p",
@@ -153,10 +153,10 @@ describe("compute: sources", () => {
     const rows: Rows = {
       sessions: [{ id: "s", parentId: null, projectId: "p", agent: "x", title: "S", timeCreated: null, timeUpdated: null }],
       steps: [
-        { sessionId: "s", time: 10, agent: "x", model: M.main, tokens: { input: 1000, output: 100, reasoning: 0, cacheRead: 0, cacheWrite: 0 } },
-        { sessionId: "s", time: 20, agent: "x", model: M.main, tokens: { input: 1500, output: 50, reasoning: 0, cacheRead: 0, cacheWrite: 0 } },
-        { sessionId: "s", time: 30, agent: "x", model: M.main, tokens: { input: 2600, output: 100, reasoning: 0, cacheRead: 0, cacheWrite: 0 } },
-        { sessionId: "s", time: 40, agent: "x", model: M.main, tokens: { input: 3000, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 } },
+        { sessionId: "s", time: 10, agent: "x", model: M.main, provider: "prov", tokens: { input: 1000, output: 100, reasoning: 0, cacheRead: 0, cacheWrite: 0 } },
+        { sessionId: "s", time: 20, agent: "x", model: M.main, provider: "prov", tokens: { input: 1500, output: 50, reasoning: 0, cacheRead: 0, cacheWrite: 0 } },
+        { sessionId: "s", time: 30, agent: "x", model: M.main, provider: "prov", tokens: { input: 2600, output: 100, reasoning: 0, cacheRead: 0, cacheWrite: 0 } },
+        { sessionId: "s", time: 40, agent: "x", model: M.main, provider: "prov", tokens: { input: 3000, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 } },
       ],
       items: [
         { sessionId: "s", time: 10, kind: "notice", name: "", size: 50 },
