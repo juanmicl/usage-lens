@@ -299,4 +299,10 @@ describe("compute: the cost at list price", () => {
     expect(r.sources).toEqual([{ key: "shell", count: 1, growth: 1000, downstream: 2000, cost: 0.0001 }])   // 1000 tokens at 0.1, once: the step at 4 h adds nothing
     expect(r.totals.cost).toMatchObject({ unpriced: 4_000 })
   })
+  it("hands the sources no prices when no step of the period has one", () => {
+    // The fixture prices only `glm-5.4` and `glm-5.3-flash` under `prov`; a lookup where nothing meets prices no step.
+    const r = compute(fixtureRows(), "7d", NOW, { sources: true, prices: () => undefined })
+    expect(r.totals.cost).toEqual({ usd: 0, unpriced: 27_140 })
+    for (const s of r.sources as SourceRow[]) expect(s).not.toHaveProperty("cost")
+  })
 })

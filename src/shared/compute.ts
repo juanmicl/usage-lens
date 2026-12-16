@@ -343,7 +343,9 @@ export function compute(rows: Rows, period: ReportPeriod, now: number, options: 
   // truncates — and `stats.sources` reads null, so the rules that need
   // sources stay silent.
   const bounded = sourcePairs(rows) <= SOURCE_PAIR_LIMIT
-  const sources = options.sources && bounded ? sourcesOf(rows, priced?.read) : []
+  // The map of cache-read prices arrives only when a step has one: with none priced,
+  // a source without re-reads would carry `cost: 0` and the page would draw a column for it.
+  const sources = options.sources && bounded ? sourcesOf(rows, priced && priced.read.size > 0 ? priced.read : undefined) : []
   const stats: RecommendStats = {
     steps: rows.steps.length,
     totalTokens: periodTokens,
