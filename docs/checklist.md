@@ -451,3 +451,11 @@ from a session. The lines of the list above were not ticked one by one.
 The one output of the band he pasted is of 2026-12-11: 8.23k tokens in
 every request and 2.14m in the period (a million read "m" until
 0.3.0), measured on 4 agents, 100.0 % of the steps.
+
+### Run of 2026-12-16 (owner)
+
+The branch of #6, `feat/6-provider-per-step`, from the bench copy built
+on `6dcee2b`. It keeps the provider of the model of each step, and the
+page does not change. The owner tried the plugin in his terminal and
+reports that it works. No figure was pasted from this run, and the
+parity with `opencode stats` was not run again.
