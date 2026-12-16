@@ -6,8 +6,6 @@ import type { RpcCallContext, RpcHandlers } from "@opencode/plugin/promise/rpc"
 import { SESSION_PERIODS, rpcDefinition, type ReportPeriod } from "../shared/contract"
 import { ServiceError, createService } from "./service"
 
-const service = createService()
-
 // The period of a report call: one of the four values, anything else reads
 // "24h" (the schema of the definition already refuses other values before a
 // handler runs; this is only the `unknown` input of TypeScript).
@@ -38,6 +36,13 @@ async function answer(context: AnswerContext, run: () => Promise<unknown>): Prom
 export default {
   id: "usage-lens",
   async setup(ctx: Plugin.Context) {
+    // A service per setup: the catalog comes from the model domain of the
+    // location the plugin is loaded for, and the options of the plugin
+    // turn the prices off.
+    const service = createService({
+      ...(typeof ctx.model?.list === "function" ? { catalog: async () => (await ctx.model.list()).data } : {}),
+      prices: ctx.options?.prices !== false,
+    })
     const handlers: RpcHandlers<typeof rpcDefinition> = {
       report: async (input, context) => answer(context, () => service.report(periodOf(input), sessionIdOf(input))),
     }

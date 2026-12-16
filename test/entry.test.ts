@@ -1,9 +1,10 @@
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { afterEach, expect, it } from "vitest"
+import { afterEach, expect, it, vi } from "vitest"
 import entry from "../src/server/index"
 import { createFixtureDb } from "./fixture-db"
+import { NOW } from "./rows"
 
 // setup with a context that captures the registered handlers; the context of
 // the call records every error it is given.
@@ -35,5 +36,50 @@ it("passes the period and the session id through to the report", async () => {
     const r = await handlers.report({ period: "all", sessionId: "ses_c1" }, context) as { period: string; session?: { id: string } }
     expect(r.period).toBe("all")
     expect(r.session?.id).toBe("ses_r1")                              // the child climbs to its root
+  } finally { if (prev === undefined) delete process.env.OPENCODE_DB; else process.env.OPENCODE_DB = prev }
+})
+
+const model = { providerID: "prov", id: "glm-5.4", modelID: "glm-5.4", cost: [{ input: 1, output: 2, cache: { read: 0.1, write: 1 } }] }
+
+it("prices the report from the model domain it is handed", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "usage-lens-")); dirs.push(dir)
+  const path = join(dir, "opencode.db"); createFixtureDb(path)
+  // The fixture speaks of 2023-11 and the service takes Date.now when it is
+  // built: the clock is pinned before setup so the report covers the fixture.
+  vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(NOW)
+  const mine: typeof handlers = {}
+  await entry.setup({ rpc: { register: async (_d: unknown, h: typeof mine) => Object.assign(mine, h) }, model: { list: async () => ({ data: [model] }) } } as never)
+  const prev = process.env.OPENCODE_DB
+  process.env.OPENCODE_DB = path
+  try {
+    const r = (await mine.report({ period: "7d" }, context)) as { totals: { cost: { usd: number; unpriced: number } } }
+    expect(r.totals.cost.usd).toBeCloseTo(0.01473, 10)
+    expect(r.totals.cost.unpriced).toBe(12_520)
+  } finally { vi.useRealTimers(); if (prev === undefined) delete process.env.OPENCODE_DB; else process.env.OPENCODE_DB = prev }
+})
+it("carries prices false from the options of the plugin", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "usage-lens-")); dirs.push(dir)
+  const path = join(dir, "opencode.db"); createFixtureDb(path)
+  const mine: typeof handlers = {}
+  let calls = 0
+  await entry.setup({ rpc: { register: async (_d: unknown, h: typeof mine) => Object.assign(mine, h) }, model: { list: async () => { calls++; return { data: [model] } } }, options: { prices: false } } as never)
+  const prev = process.env.OPENCODE_DB
+  process.env.OPENCODE_DB = path
+  try {
+    const r = (await mine.report({ period: "7d" }, context)) as { totals: Record<string, unknown> }
+    expect(calls).toBe(0)
+    expect(r.totals).not.toHaveProperty("cost")
+  } finally { if (prev === undefined) delete process.env.OPENCODE_DB; else process.env.OPENCODE_DB = prev }
+})
+it("says the price list did not answer without a model domain", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "usage-lens-")); dirs.push(dir)
+  const path = join(dir, "opencode.db"); createFixtureDb(path)
+  const mine: typeof handlers = {}
+  await entry.setup({ rpc: { register: async (_d: unknown, h: typeof mine) => Object.assign(mine, h) } } as never)
+  const prev = process.env.OPENCODE_DB
+  process.env.OPENCODE_DB = path
+  try {
+    const r = (await mine.report({ period: "7d" }, context)) as { totals: { cost: unknown } }
+    expect(r.totals.cost).toEqual({ unavailable: true })
   } finally { if (prev === undefined) delete process.env.OPENCODE_DB; else process.env.OPENCODE_DB = prev }
 })

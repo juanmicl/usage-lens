@@ -4,7 +4,8 @@ import { join } from "node:path"
 import { afterEach, expect, it } from "vitest"
 import { createFixtureDb } from "./fixture-db"
 import { H, NOW, T0 } from "./rows"
-import { BUDGET_MS, ServiceError, createService } from "../src/server/service"
+import { BUDGET_MS, PRICE_WAIT_MS, ServiceError, createService } from "../src/server/service"
+import type { SourceRow } from "../src/shared/contract"
 const dirs: string[] = []
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }) })
 function env() {
@@ -92,4 +93,44 @@ it("truncates the sources when only they exceed the budget", async () => {
   const r = await s.report("7d")
   expect(r.sources).toEqual({ truncated: true })
   expect(r.recommendations.map((x) => x.rule)).toEqual(["long-conversation"])
+})
+const catalog = [
+  { providerID: "prov", id: "glm-5.4", modelID: "glm-5.4", cost: [{ input: 1, output: 2, cache: { read: 0.1, write: 1 } }] },
+  { providerID: "prov", id: "glm-5.3-flash", modelID: "glm-5.3-flash", cost: [{ input: 0.5, output: 1, cache: { read: 0.05, write: 0.5 } }] },
+]
+const usd = (c: unknown) => (c as { usd: number }).usd
+it("prices the report from the catalog it is given", async () => {
+  const r = await createService({ env: env(), clock: () => 0, now: () => NOW, catalog: async () => catalog }).report("7d")
+  expect(r.totals.cost).toMatchObject({ unpriced: 9_000 })
+  expect(usd(r.totals.cost)).toBeCloseTo(0.01665, 10)
+  expect(r.byAgent[0].cost).toBeCloseTo(0.01593, 10)
+  expect(JSON.parse(JSON.stringify(r))).toStrictEqual(r)
+})
+it("answers the report without a cost when the price list does not answer", async () => {
+  const answers = [async () => { throw new Error("down") }, async () => [], async () => "not a catalog"]
+  for (const answer of answers) {
+    const r = await createService({ env: env(), clock: () => 0, now: () => NOW, catalog: answer }).report("7d")
+    expect(r.totals.steps).toBe(12)
+    expect(r.totals.cost).toEqual({ unavailable: true })
+    expect(r.byAgent[0]).not.toHaveProperty("cost")
+    expect((r.sources as SourceRow[]).every((s) => s.cost === undefined)).toBe(true)
+  }
+})
+it("gives up on the price list at its cap, and keeps the report whole", async () => {
+  let t = 0
+  const r = await createService({ env: env(), clock: () => (t += 1_000), now: () => NOW, catalog: () => new Promise<unknown>(() => {}), priceWaitMs: 10 }).report("7d")
+  expect(r.totals.cost).toEqual({ unavailable: true })
+  expect(r.sources).toHaveLength(5)
+  expect(PRICE_WAIT_MS).toBe(2_000)
+})
+it("makes no call to the catalog with the prices off", async () => {
+  let calls = 0
+  const r = await createService({ env: env(), clock: () => 0, now: () => NOW, catalog: async () => { calls++; return catalog }, prices: false }).report("7d")
+  expect(calls).toBe(0)
+  expect(r.totals).not.toHaveProperty("cost")
+  expect(r.totals.steps).toBe(12)
+})
+it("has no price to give without a catalog", async () => {
+  const r = await createService({ env: env(), clock: () => 0, now: () => NOW }).report("7d")
+  expect(r.totals.cost).toEqual({ unavailable: true })
 })
