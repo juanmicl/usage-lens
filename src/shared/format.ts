@@ -26,6 +26,13 @@ export function pct(x: number): string {
   return (x * 100).toFixed(1) + " %"
 }
 
+/** Dollars with two decimals: 12.4 -> "$12.40", 1234.5 -> "$1,234.50"; under a cent from above, "<$0.01"; 0 and anything that is not above it, "$0.00". */
+export function fmtUsd(n: number): string {
+  if (!(n > 0)) return "$0.00"
+  if (n < 0.01) return "<$0.01"
+  return "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
 /** Stable anonymous label: FNV-1a of the id as six hex digits, "conv #a1b2c3". */
 export function hiddenName(prefix: string, id: string): string {
   let hash = 0x811c9dc5

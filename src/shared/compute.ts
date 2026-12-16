@@ -1,7 +1,8 @@
 // The computation: loaded rows in, report out (spec 5, Computation). Pure: no I/O and
 // no clock, the caller passes `now`. Steps arrive already filtered by time.
-import { PERIOD_MS, type Report, type ReportPeriod, type ReportSession, type Share, type SourceRow, type Tokens, type Totals } from "./contract"
+import { PERIOD_MS, type ListCost, type Report, type ReportPeriod, type ReportSession, type Share, type SourceRow, type Tokens, type Totals } from "./contract"
 import { recommend, type RecommendStats } from "./recommend"
+import { costAt, priceOf, type PriceLookup } from "./price"
 
 export type SessionRow = { id: string; parentId: string | null; projectId: string; agent: string; title: string; timeCreated: number | null; timeUpdated: number | null }
 export type StepRow = { sessionId: string; time: number; agent: string; model: string; provider: string; tokens: Tokens } // provider: as the message names it, "?" without one
@@ -52,7 +53,7 @@ function resolveRoots(sessions: SessionRow[]): Map<string, string> {
 // the sessions with steps; subagents are sessions with steps whose parent
 // exists; last5h is the token burn rate (sum of the five counters) over the
 // last five hours.
-function totalsOf(rows: Rows, now: number, roots: Map<string, string>, stepSessions: Set<string>, grand: Tokens): Totals {
+function totalsOf(rows: Rows, now: number, roots: Map<string, string>, stepSessions: Set<string>, grand: Tokens, cost?: ListCost): Totals {
   let subagents = 0
   const rootsWithSteps = new Set<string>()
   for (const s of rows.sessions) {
@@ -69,52 +70,61 @@ function totalsOf(rows: Rows, now: number, roots: Map<string, string>, stepSessi
     conversations: rootsWithSteps.size,
     subagents,
     last5h: { tokens: last5h, perHour: last5h / 5 },
+    ...(cost ? { cost } : {}),
   }
 }
 
 // One share table (by agent or by model): distinct sessions and step and
-// token sums per key, largest first.
-function shareTable(steps: StepRow[], keyOf: (st: StepRow) => string, periodTokens: number): Share[] {
-  const acc = new Map<string, { sessions: Map<string, number>; steps: number; tokens: Tokens }>()
+// token sums per key, largest first. The cost of a row is the sum of the
+// priced steps under it, and is left out when no step of the row has a price.
+function shareTable(steps: StepRow[], keyOf: (st: StepRow) => string, periodTokens: number, priced?: Map<StepRow, number | null>): Share[] {
+  const acc = new Map<string, { sessions: Map<string, number>; steps: number; tokens: Tokens; usd: number; hasCost: boolean }>()
   for (const st of steps) {
     const key = keyOf(st)
-    const a = acc.get(key) ?? { sessions: new Map<string, number>(), steps: 0, tokens: zeroTokens() }
+    const a = acc.get(key) ?? { sessions: new Map<string, number>(), steps: 0, tokens: zeroTokens(), usd: 0, hasCost: false }
     a.sessions.set(st.sessionId, (a.sessions.get(st.sessionId) ?? 0) + 1)
     a.steps += 1
     addTokens(a.tokens, st.tokens)
+    const usd = priced?.get(st)
+    if (usd != null) { a.usd += usd; a.hasCost = true }
     acc.set(key, a)
   }
   return [...acc.entries()]
     .map(([key, a]): Share => {
       let sample = "", best = 0
       for (const [id, n] of a.sessions) if (n > best || (n === best && id < sample)) { sample = id; best = n }
-      return { key, sample, sessions: a.sessions.size, steps: a.steps, tokens: a.tokens, share: shareOf(a.tokens, periodTokens) }
+      return { key, sample, sessions: a.sessions.size, steps: a.steps, tokens: a.tokens, share: shareOf(a.tokens, periodTokens), ...(a.hasCost ? { cost: a.usd } : {}) }
     })
     .sort((a, b) => sumTokens(b.tokens) - sumTokens(a.tokens))
 }
 
 // Conversations: the sessions with steps of one tree, under the root's id,
 // title and project; the agents of the steps, sorted and distinct; the five
-// largest by tokens.
-function conversationsOf(rows: Rows, roots: Map<string, string>, stepSessions: Set<string>, periodTokens: number): Report["conversations"] {
+// largest by tokens. The cost is the sum of the priced steps of the tree,
+// left out when the tree holds no priced step.
+function conversationsOf(rows: Rows, roots: Map<string, string>, stepSessions: Set<string>, periodTokens: number, priced?: Map<StepRow, number | null>): Report["conversations"] {
   const byId = new Map(rows.sessions.map((s) => [s.id, s]))
-  const convs = new Map<string, { sessions: number; agents: Set<string>; tokens: Tokens }>()
+  const convs = new Map<string, { sessions: number; agents: Set<string>; tokens: Tokens; usd: number; hasCost: boolean }>()
   for (const s of rows.sessions) {
     if (!stepSessions.has(s.id)) continue
     const root = roots.get(s.id)!
-    const c = convs.get(root) ?? { sessions: 0, agents: new Set<string>(), tokens: zeroTokens() }
+    const c = convs.get(root) ?? { sessions: 0, agents: new Set<string>(), tokens: zeroTokens(), usd: 0, hasCost: false }
     c.sessions += 1
     convs.set(root, c)
   }
   for (const st of rows.steps) {
     const root = roots.get(st.sessionId)
     const c = root !== undefined ? convs.get(root) : undefined
-    if (c) { c.agents.add(st.agent); addTokens(c.tokens, st.tokens) }
+    if (!c) continue
+    c.agents.add(st.agent)
+    addTokens(c.tokens, st.tokens)
+    const usd = priced?.get(st)
+    if (usd != null) { c.usd += usd; c.hasCost = true }
   }
   return [...convs.entries()]
     .map(([root, c]) => {
       const session = byId.get(root)!
-      return { id: root, title: session.title, project: rows.projectName(session.projectId), projectId: session.projectId, sessions: c.sessions, agents: [...c.agents].sort(), tokens: c.tokens, share: shareOf(c.tokens, periodTokens) }
+      return { id: root, title: session.title, project: rows.projectName(session.projectId), projectId: session.projectId, sessions: c.sessions, agents: [...c.agents].sort(), tokens: c.tokens, share: shareOf(c.tokens, periodTokens), ...(c.hasCost ? { cost: c.usd } : {}) }
     })
     .sort((a, b) => sumTokens(b.tokens) - sumTokens(a.tokens))
     .slice(0, 5)
@@ -165,6 +175,21 @@ function group<T extends { sessionId: string }>(rows: T[]): Map<string, T[]> {
 // the previous step already sits in its context.
 const contextOf = (st: StepRow): number => st.tokens.input + st.tokens.cacheRead + st.tokens.cacheWrite
 
+// The price of every step, taken once: what its tokens cost at list price, or
+// null when its model has none; and the price of a cache read of its cost,
+// for the re-reads of the sources.
+function priceSteps(steps: StepRow[], prices: PriceLookup): { usd: Map<StepRow, number | null>; read: Map<StepRow, number> } {
+  const usd = new Map<StepRow, number | null>()
+  const read = new Map<StepRow, number>()
+  for (const st of steps) {
+    const costs = prices(st.provider, st.model)
+    const cost = costs ? costAt(costs, contextOf(st)) : undefined
+    usd.set(st, cost ? priceOf(st.tokens, cost) : null)
+    if (cost) read.set(st, cost.cacheRead / 1e6)
+  }
+  return { usd, read }
+}
+
 // The bound of the source attribution, as step-item pairs of a period:
 // the scan of `sourcesOf` has two quadratic terms, the filter at about
 // 5 ns per pair and the `later` loop at about 18 to 23 ns per iteration,
@@ -191,15 +216,17 @@ const sourceKeyOf = (it: ItemRow): string => (it.kind === "tool" ? it.name : it.
 // costs in re-reads. The growth of a pair is context(n) - context(n-1) minus
 // the output and the reasoning of the previous step; the items of the window
 // `(t(n-1), t(n)]` share it by size, and each one carries its share forward
-// once per step that follows in the same chain. A compaction in the window
+// once per step that follows in the same chain, priced at the cache read of
+// the cost of the step that re-reads it. A compaction in the window
 // ends the chain: the step after it starts a new one and carries no growth.
 // With no item in the window, or sizes summing to zero, the growth is
-// attributed to nothing.
-function sourcesOf(rows: Rows): SourceRow[] {
+// attributed to nothing. The cost is left out when no re-read of the source
+// has a price, except that a source without re-reads carries cost 0.
+function sourcesOf(rows: Rows, read?: Map<StepRow, number>): SourceRow[] {
   const stepsOf = group(rows.steps)
   const itemsOf = group(rows.items)
   const compsOf = group(rows.compactions)
-  const acc = new Map<string, { count: number; growth: number; downstream: number }>()
+  const acc = new Map<string, { count: number; growth: number; downstream: number; cost: number; reRead: boolean; pricedRead: boolean }>()
   for (const [sessionId, unsorted] of stepsOf) {
     const steps = [...unsorted].sort((a, b) => a.time - b.time)
     const comps = compsOf.get(sessionId) ?? []
@@ -217,20 +244,31 @@ function sourcesOf(rows: Rows): SourceRow[] {
       const totalSize = window.reduce((s, it) => s + it.size, 0)
       if (window.length === 0 || totalSize === 0) continue
       let later = 0
-      for (let m = n + 1; m < steps.length && !startsChain(m); m++) later += 1
+      let readSum = 0
+      let priced = false
+      for (let m = n + 1; m < steps.length && !startsChain(m); m++) {
+        later += 1
+        const rp = read?.get(steps[m])
+        if (rp !== undefined) { readSum += rp; priced = true }
+      }
       for (const it of window) {
         const share = (growth * it.size) / totalSize
         const key = sourceKeyOf(it)
-        const a = acc.get(key) ?? { count: 0, growth: 0, downstream: 0 }
+        const a = acc.get(key) ?? { count: 0, growth: 0, downstream: 0, cost: 0, reRead: false, pricedRead: false }
         a.count += 1
         a.growth += share
         a.downstream += share * later
+        if (read) {
+          a.cost += share * readSum
+          if (later > 0) a.reRead = true
+          if (priced) a.pricedRead = true
+        }
         acc.set(key, a)
       }
     }
   }
   return [...acc.entries()]
-    .map(([key, a]): SourceRow => ({ key, count: a.count, growth: a.growth, downstream: a.downstream }))
+    .map(([key, a]): SourceRow => ({ key, count: a.count, growth: a.growth, downstream: a.downstream, ...(read && (a.pricedRead || !a.reRead) ? { cost: a.cost } : {}) }))
     .sort((a, b) => b.downstream - a.downstream || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
 }
 
@@ -255,7 +293,7 @@ function conversationStatsOf(rows: Rows, roots: Map<string, string>, stepSession
   return [...acc.values()].map((a) => ({ tokens: a.tokens, spanMs: a.first === Infinity || a.last === -Infinity ? 0 : a.last - a.first }))
 }
 
-export function compute(rows: Rows, period: ReportPeriod, now: number, options: { sources: boolean; session?: ReportSession }): Report {
+export function compute(rows: Rows, period: ReportPeriod, now: number, options: { sources: boolean; session?: ReportSession; prices?: PriceLookup }): Report {
   // "all" has no lower bound of its own: the report spans from the earliest
   // time it holds, or starts at now when the rows are empty of times, and
   // the fixed cost takes every session with a creation time.
@@ -274,6 +312,20 @@ export function compute(rows: Rows, period: ReportPeriod, now: number, options: 
     addTokens(grand, st.tokens)
   }
   const periodTokens = sumTokens(grand)
+  // With a price list, every step is priced once and the cost of the totals,
+  // the share tables and the conversations reads the same map.
+  const priced = options.prices ? priceSteps(rows.steps, options.prices) : undefined
+  let cost: ListCost | undefined
+  if (priced) {
+    let usd = 0
+    let unpriced = 0
+    for (const st of rows.steps) {
+      const usdOf = priced.usd.get(st)
+      if (usdOf == null) unpriced += sumTokens(st.tokens)
+      else usd += usdOf
+    }
+    cost = { usd, unpriced }
+  }
   let maxContext = 0
   let meanContext = 0
   let stepsOver300k = 0
@@ -290,7 +342,7 @@ export function compute(rows: Rows, period: ReportPeriod, now: number, options: 
   // truncates — and `stats.sources` reads null, so the rules that need
   // sources stay silent.
   const bounded = sourcePairs(rows) <= SOURCE_PAIR_LIMIT
-  const sources = options.sources && bounded ? sourcesOf(rows) : []
+  const sources = options.sources && bounded ? sourcesOf(rows, priced?.read) : []
   const stats: RecommendStats = {
     steps: rows.steps.length,
     totalTokens: periodTokens,
@@ -307,10 +359,10 @@ export function compute(rows: Rows, period: ReportPeriod, now: number, options: 
     from,
     to: now,
     generatedAt: now,
-    totals: totalsOf(rows, now, roots, stepSessions, grand),
-    byAgent: shareTable(rows.steps, (st) => st.agent, periodTokens),
-    byModel: shareTable(rows.steps, (st) => st.model, periodTokens),
-    conversations: conversationsOf(rows, roots, stepSessions, periodTokens),
+    totals: totalsOf(rows, now, roots, stepSessions, grand, cost),
+    byAgent: shareTable(rows.steps, (st) => st.agent, periodTokens, priced?.usd),
+    byModel: shareTable(rows.steps, (st) => st.model, periodTokens, priced?.usd),
+    conversations: conversationsOf(rows, roots, stepSessions, periodTokens, priced?.usd),
     sources: options.sources && !bounded ? { truncated: true } : sources,
     fixedCost,
     recommendations,

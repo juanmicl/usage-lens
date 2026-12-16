@@ -35,6 +35,7 @@ export type Share = {
   steps: number
   tokens: Tokens
   share: number // share of all tokens
+  cost?: number // what the tokens of the row cost at list price; absent when no step of the row has a price
   sample: string // the session of the key with the most steps; the smallest id between equals
 }
 
@@ -52,6 +53,7 @@ export type Totals = {
   conversations: number
   subagents: number
   last5h: { tokens: number; perHour: number }
+  cost?: ListCost
 }
 
 export type Recommendation = {
@@ -62,7 +64,10 @@ export type Recommendation = {
   percent: number // 0 to 100, for ordering
 }
 
-export type SourceRow = { key: string; count: number; growth: number; downstream: number }
+export type SourceRow = { key: string; count: number; growth: number; downstream: number; cost?: number } // cost: the re-read cost of the source, in dollars
+
+/** The cost of a period at list price, in dollars, with the tokens of the steps without a price; or a price list that did not answer. Absent when the prices are off. */
+export type ListCost = { usd: number; unpriced: number } | { unavailable: true }
 
 export type ErrorCode = "db_not_found" | "db_schema_changed" | "too_slow"
 
@@ -84,6 +89,7 @@ export type Report = {
     agents: string[]
     tokens: Tokens
     share: number
+    cost?: number // absent when no step of the conversation has a price
   }[] // the five largest
   sources: SourceRow[] | { truncated: true }
   fixedCost: { agent: string; median: number; samples: number }[]

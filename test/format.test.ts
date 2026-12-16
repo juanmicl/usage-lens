@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { fmt, hiddenName, pct } from "../src/shared/format"
+import { fmt, fmtUsd, hiddenName, pct } from "../src/shared/format"
 describe("fmt", () => {
   it("compacts counts", () => {
     expect(fmt(1_370_000_000)).toBe("1.37b")
@@ -31,5 +31,14 @@ describe("hiddenName", () => {
     expect(hiddenName("conv", "ses_r1")).toBe(hiddenName("conv", "ses_r1"))
     expect(hiddenName("conv", "ses_r1")).not.toBe(hiddenName("conv", "ses_r2"))
     expect(hiddenName("project", "p1")).toMatch(/^project #[0-9a-f]{6}$/)
+  })
+})
+describe("fmtUsd", () => {
+  it("writes dollars with two decimals, and under a cent as such", () => {
+    expect(fmtUsd(12.4)).toBe("$12.40")
+    expect(fmtUsd(1234.5)).toBe("$1,234.50")
+    expect(fmtUsd(0)).toBe("$0.00")
+    expect(fmtUsd(0.004)).toBe("<$0.01")
+    expect(fmtUsd(Number.NaN)).toBe("$0.00")
   })
 })

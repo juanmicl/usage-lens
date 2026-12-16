@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { compute, type Rows } from "../src/shared/compute"
+import type { SourceRow } from "../src/shared/contract"
+import { priceIndex } from "../src/shared/price"
 import { FROM, H, M, NOW, T0, TO, fixtureRows, step } from "./rows"
 const sum = (t: { input: number; output: number; reasoning: number; cacheRead: number; cacheWrite: number }) => t.input + t.output + t.reasoning + t.cacheRead + t.cacheWrite
 describe("compute: totals and shares", () => {
@@ -245,5 +247,56 @@ describe("compute: all", () => {
     expect(s.session).toEqual(session)
     expect(JSON.parse(JSON.stringify(s))).toStrictEqual(s)              // nothing on the wire is undefined
     expect("session" in compute(fixtureRows(), "7d", NOW, { sources: false })).toBe(false)
+  })
+})
+describe("compute: the cost at list price", () => {
+  // The models of the fixture, with prices that keep the arithmetic short; `old#max` has none.
+  const prices = priceIndex([
+    { provider: "prov", id: "glm-5.4", modelId: "glm-5.4", costs: [{ input: 1, output: 2, cacheRead: 0.1, cacheWrite: 1 }] },
+    { provider: "prov", id: "glm-5.3-flash", modelId: "glm-5.3-flash", costs: [{ input: 0.5, output: 1, cacheRead: 0.05, cacheWrite: 0.5 }] },
+  ])
+  it("prices the period, each row and each conversation, and counts the tokens without a price", () => {
+    const r = compute(fixtureRows(), "7d", NOW, { sources: false, prices })
+    expect(r.totals.cost).toMatchObject({ unpriced: 9_000 })
+    expect((r.totals.cost as { usd: number }).usd).toBeCloseTo(0.01665, 10)
+    expect(r.byAgent.map((a) => [a.key, a.cost === undefined])).toEqual([["orchestrator", false], ["old-agent", true], ["fixer", false]])
+    expect(r.byAgent[0].cost).toBeCloseTo(0.01593, 10)
+    expect(r.byAgent[2].cost).toBeCloseTo(0.00072, 10)
+    expect(r.byModel.map((m) => [m.key, m.cost === undefined])).toEqual([["glm-5.4#max", false], ["old#max", true], ["glm-5.3-flash", false]])
+    expect(r.byModel[0].cost).toBeCloseTo(0.01473, 10)
+    expect(r.byModel[2].cost).toBeCloseTo(0.00192, 10)
+    expect(r.conversations.map((c) => [c.id, c.cost === undefined])).toEqual([["ses_r1", false], ["ses_old", true], ["ses_r2", false]])
+    expect(r.conversations[0].cost).toBeCloseTo(0.01545, 10)
+    expect(r.conversations[2].cost).toBeCloseTo(0.0012, 10)
+    expect(JSON.parse(JSON.stringify(r))).toStrictEqual(r)
+  })
+  it("carries no cost at all without a price list", () => {
+    const r = compute(fixtureRows(), "7d", NOW, { sources: true })
+    expect(r.totals).not.toHaveProperty("cost")
+    for (const a of [...r.byAgent, ...r.byModel]) expect(a).not.toHaveProperty("cost")
+    for (const c of r.conversations) expect(c).not.toHaveProperty("cost")
+    for (const s of r.sources as SourceRow[]) expect(s).not.toHaveProperty("cost")
+  })
+  it("prices the re-reads of each source at the cache read of the step that re-reads it", () => {
+    const r = compute(fixtureRows(), "7d", NOW, { sources: true, prices })
+    const costOf = (key: string) => (r.sources as SourceRow[]).find((s) => s.key === key)!.cost
+    expect(costOf("shell")).toBeCloseTo(0.000129, 12)       // 600 tokens re-read twice at 0.1, and 180 once at 0.05
+    expect(costOf("subagent result")).toBeCloseTo(0.00008, 12)
+    expect(costOf("read")).toBeCloseTo(0.00006, 12)
+    expect(costOf("prompt")).toBe(0)
+    expect(costOf("skill")).toBe(0)
+  })
+  it("adds nothing for a later step without a price", () => {
+    // One insertion, re-read by a step that has a price and by one that has none.
+    const rows: Rows = {
+      sessions: [{ id: "s", parentId: null, projectId: "p", agent: "x", title: "T", timeCreated: T0, timeUpdated: T0 }],
+      steps: [step("s", 1, "x", 1000, 0, M.main), step("s", 2, "x", 2000, 0, M.main), step("s", 3, "x", 3000, 0, M.main), step("s", 4, "x", 4000, 0, M.old)],
+      items: [{ sessionId: "s", time: T0 + 1.5 * H, kind: "tool", name: "shell", size: 500 }],
+      compactions: [],
+      projectName: () => "?",
+    }
+    const r = compute(rows, "7d", NOW, { sources: true, prices })
+    expect(r.sources).toEqual([{ key: "shell", count: 1, growth: 1000, downstream: 2000, cost: 0.0001 }])   // 1000 tokens at 0.1, once: the step at 4 h adds nothing
+    expect(r.totals.cost).toMatchObject({ unpriced: 4_000 })
   })
 })
