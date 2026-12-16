@@ -49,18 +49,20 @@ each row (the share of a skill is an estimate from the size of its
 entry in the catalog, marked the same way). With the prices on, the
 default, the split sits at 116 columns while the widest cell of dollars
 is 7 characters; with the prices off, or when the catalog of models did
-not answer, at 100. It moves with that cell: a row at $1,234.50 or more
-moves it to 120. The widths were measured on 2026-12-16 and are written
-in docs/checklist.md.
+not answer, at 100. It moves with that cell: a row at $1,234.50 moves
+it to 120. The split was rendered on 2026-12-16; the bands of the bars,
+and how the split moves with the widest cell of dollars, are computed
+from the layout of the page. The widths are written in
+`docs/checklist.md`.
 
 The page also says what the tokens cost. The header carries a line with
 what the period cost at list price. The tables by agent and by model,
 the five largest conversations and "What entered the context" carry
-what each row cost in a column `price`, drawn when one of their rows
-has a cost; a row without a price leaves its cell there empty, not
-`$0.00`. In "What entered the context", the dollars are the cost of the
-re-reads of the source. The advice about re-reads, in "What to do",
-ends with the dollars it speaks of, at list price. The price is the one
+what each row costs at list price, in a column `price`, drawn when one
+of their rows has a cost; a row without a price leaves its cell there
+empty, not `$0.00`. In "What entered the context", the dollars are the
+cost of the re-reads of the source. The advice about re-reads, in "What
+to do", ends with the dollars it speaks of, at list price. The price is the one
 OpenCode resolves for the model: the one set in the configuration of
 the user first, otherwise the one of models.dev. It is the price of
 today: one that changed during the period is not rebuilt. A model that
