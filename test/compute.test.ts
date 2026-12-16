@@ -305,4 +305,11 @@ describe("compute: the cost at list price", () => {
     expect(r.totals.cost).toEqual({ usd: 0, unpriced: 27_140 })
     for (const s of r.sources as SourceRow[]) expect(s).not.toHaveProperty("cost")
   })
+  it("a catalog at zero prices nothing: the tokens are counted apart and no row carries a cost", () => {
+    const r = compute(fixtureRows(), "7d", NOW, { sources: true, prices: priceIndex([{ provider: "prov", id: "glm-5.4", modelId: "glm-5.4", costs: [{ input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }] }]) })
+    expect(r.totals.cost).toEqual({ usd: 0, unpriced: 27_140 })
+    expect(r.byAgent.every((row) => row.cost === undefined)).toBe(true)
+    expect(r.byModel.every((row) => row.cost === undefined)).toBe(true)
+    expect((r.sources as SourceRow[]).every((row) => row.cost === undefined)).toBe(true)
+  })
 })

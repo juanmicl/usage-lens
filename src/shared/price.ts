@@ -41,21 +41,39 @@ export function pricesOf(catalog: unknown): ModelPrice[] {
   return prices
 }
 
-/** The lookup of a catalog: by provider and id, else by provider and `modelID`, never blind to the provider. The variant of the key is not read. */
+/** The lookup of a catalog: by provider and id, else by provider and `modelID`, never blind to the provider. The variant of the key is not read. A provider that sells nothing by the token lends its step the price of the maker: the longest seller whose id heads its own at a hyphen. */
 export function priceIndex(prices: readonly ModelPrice[]): PriceLookup {
   const key = (provider: string, model: string): string => `${provider}\u0000${model}`
   const byId = new Map<string, ModelCost[]>()
   const byModelId = new Map<string, ModelCost[]>()
+  // Every entry that sells by the token, by the key of its model, in the order of the catalog.
+  const sellers = new Map<string, { provider: string; costs: ModelCost[] }[]>()
+  const sells = (costs: ModelCost[]): boolean => costs.some((c) => c.input > 0 || c.output > 0 || c.cacheRead > 0 || c.cacheWrite > 0)
   for (const p of prices) {
     // A model without a cost keeps its key, so an alias cannot price it through modelId.
     byId.set(key(p.provider, p.id), p.costs)
     byModelId.set(key(p.provider, p.modelId), p.costs)
+    if (!sells(p.costs)) continue
+    const seller = { provider: p.provider, costs: p.costs }
+    for (const k of p.id === p.modelId ? [p.id] : [p.id, p.modelId]) {
+      const list = sellers.get(k)
+      if (list) list.push(seller)
+      else sellers.set(k, [seller])
+    }
   }
   // The variant is not part of the catalog key: a step names `id#variant`, the catalog only `id`.
   return (provider, model) => {
-    const k = key(provider, model.split("#")[0])
-    const costs = byId.get(k) ?? byModelId.get(k)
-    return costs?.length ? costs : undefined
+    const m = model.split("#")[0]
+    const k = key(provider, m)
+    const own = byId.get(k) ?? byModelId.get(k)
+    if (own !== undefined && sells(own)) return own
+    // Two sellers of the same length that head a provider are the same id: the first in the catalog wins.
+    let maker: { provider: string; costs: ModelCost[] } | undefined
+    for (const s of sellers.get(m) ?? []) {
+      if (!provider.startsWith(s.provider + "-")) continue
+      if (maker === undefined || s.provider.length > maker.provider.length) maker = s
+    }
+    return maker?.costs
   }
 }
 

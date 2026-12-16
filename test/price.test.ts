@@ -67,7 +67,7 @@ describe("priceOf", () => {
     expect(priceOf(tokens(0, 0, 0, 0, 1_000_000), c)).toBe(3.75)
     expect(priceOf(tokens(1_000, 2_000, 500, 3_000, 4_000), cost(1, 10, 0.5, 2))).toBeCloseTo(0.001 + 0.025 + 0.0015 + 0.008, 12)
   })
-  it("reads a zero as a price", () => {
+  it("prices at zero when every price is zero", () => {
     expect(priceOf(tokens(1_000_000, 1_000_000, 0, 1_000_000, 1_000_000), cost(0, 0, 0, 0))).toBe(0)
   })
 })
@@ -98,5 +98,36 @@ describe("priceIndex", () => {
       { provider: "a", id: "alias", modelId: "raw", costs: [cost(5, 1, 0, 1)] },
     ])
     expect(empty("a", "raw")).toBeUndefined()
+  })
+  it("prices a step at the price of the maker when its provider does not sell its model by the token", () => {
+    const plan = cost(0, 0, 0, 0)
+    const lookup = priceIndex([
+      { provider: "zai-coding-plan", id: "glm-5.4", modelId: "glm-5.4", costs: [plan] },
+      { provider: "zai-coding-plan", id: "glm-5.3-flash", modelId: "glm-5.3-flash", costs: [plan] },
+      { provider: "zai", id: "glm-5.4", modelId: "glm-5.4", costs: [cost(1.4, 4.4, 0.26, 0)] },
+      { provider: "zai", id: "flash", modelId: "glm-5.3-flash", costs: [cost(0.15, 0.5, 0.03, 0)] },
+      { provider: "alibaba", id: "glm-5.4", modelId: "glm-5.4", costs: [cost(1.4, 4.4, 0.28, 0)] },
+      { provider: "alibaba-token-plan", id: "glm-5.4", modelId: "glm-5.4", costs: [plan] },
+      { provider: "alibaba-token-plan-cn", id: "glm-5.4", modelId: "glm-5.4", costs: [plan] },
+      { provider: "zhipuai", id: "glm-5.4", modelId: "glm-5.4", costs: [cost(1.19516, 4.18306, 0.29879, 0)] },
+      { provider: "volcengine-coding-plan", id: "glm-5.4", modelId: "glm-5.4", costs: [plan] },
+      { provider: "ollama", id: "glm-5.4", modelId: "glm-5.4", costs: [plan] },
+      { provider: "ollama-cloud", id: "glm-5.4", modelId: "glm-5.4", costs: [cost(1.4, 4.4, 0.26, 0)] },
+    ])
+    expect(lookup("zai-coding-plan", "glm-5.4#max")).toEqual([cost(1.4, 4.4, 0.26, 0)])   // the maker heads the provider at a hyphen; the variant is not read
+    expect(lookup("zai-coding-plan", "glm-5.3-flash")).toEqual([cost(0.15, 0.5, 0.03, 0)]) // by modelID under the maker
+    expect(lookup("alibaba-token-plan-cn", "glm-5.4")).toEqual([cost(1.4, 4.4, 0.28, 0)])  // a plan over a plan: the longest id that sells
+    expect(lookup("zhipuai", "glm-5.4")).toEqual([cost(1.19516, 4.18306, 0.29879, 0)])    // the price of the provider of the step wins
+    expect(lookup("alibaba", "glm-5.4")).toEqual([cost(1.4, 4.4, 0.28, 0)])
+    expect(lookup("volcengine-coding-plan", "glm-5.4")).toBeUndefined()                     // no maker sells it
+    expect(lookup("ollama", "glm-5.4")).toBeUndefined()                                    // a seller is never taken from below
+  })
+  it("gives the price of the maker to a model the provider of the step does not list", () => {
+    const lookup = priceIndex([
+      { provider: "zai-coding-plan", id: "glm-5.4", modelId: "glm-5.4", costs: [cost(0, 0, 0, 0)] },
+      { provider: "zai", id: "glm-4.6", modelId: "glm-4.6", costs: [cost(0.6, 2.2, 0.11, 0)] },
+    ])
+    expect(lookup("zai-coding-plan", "glm-4.6")).toEqual([cost(0.6, 2.2, 0.11, 0)])
+    expect(lookup("other-plan", "glm-4.6")).toBeUndefined()
   })
 })
