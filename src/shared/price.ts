@@ -43,15 +43,20 @@ export function pricesOf(catalog: unknown): ModelPrice[] {
 
 /** The lookup of a catalog: by provider and id, else by provider and `modelID`, never blind to the provider. The variant of the key is not read. */
 export function priceIndex(prices: readonly ModelPrice[]): PriceLookup {
-  // The variant is not part of the catalog key: a step names `id#variant`, the catalog only `id`.
-  const byKey = new Map<string, ModelCost[]>()
+  const key = (provider: string, model: string): string => `${provider}\u0000${model}`
+  const byId = new Map<string, ModelCost[]>()
+  const byModelId = new Map<string, ModelCost[]>()
   for (const p of prices) {
-    if (p.costs.length === 0) continue
-    byKey.set(`${p.provider}\u0000${p.id}`, p.costs)
-    byKey.set(`${p.provider}\u0000${p.modelId}`, p.costs)
+    // A model without a cost keeps its key, so an alias cannot price it through modelId.
+    byId.set(key(p.provider, p.id), p.costs)
+    byModelId.set(key(p.provider, p.modelId), p.costs)
   }
-  const at = (provider: string, model: string): ModelCost[] | undefined => byKey.get(`${provider}\u0000${model}`)
-  return (provider, model) => at(provider, model) ?? at(provider, model.split("#")[0])
+  // The variant is not part of the catalog key: a step names `id#variant`, the catalog only `id`.
+  return (provider, model) => {
+    const k = key(provider, model.split("#")[0])
+    const costs = byId.get(k) ?? byModelId.get(k)
+    return costs?.length ? costs : undefined
+  }
 }
 
 /** The cost for a context of `context` tokens: the tier with the largest size not above it; the cost without a tier otherwise; undefined when there is none. */

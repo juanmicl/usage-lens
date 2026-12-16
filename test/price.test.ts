@@ -70,5 +70,16 @@ describe("priceIndex", () => {
     expect(lookup("c", "m")).toBeUndefined()
     expect(lookup("a", "none")).toBeUndefined()
     expect(lookup("?", "?")).toBeUndefined()
+    // An id that collides with a modelID keeps its own price, and a model without a cost stays without one.
+    const collided = priceIndex([
+      { provider: "a", id: "raw", modelId: "raw", costs: [cost(1, 1, 0, 1)] },
+      { provider: "a", id: "alias", modelId: "raw", costs: [cost(5, 1, 0, 1)] },
+    ])
+    expect(collided("a", "raw")).toEqual([cost(1, 1, 0, 1)])
+    const empty = priceIndex([
+      { provider: "a", id: "raw", modelId: "raw", costs: [] },
+      { provider: "a", id: "alias", modelId: "raw", costs: [cost(5, 1, 0, 1)] },
+    ])
+    expect(empty("a", "raw")).toBeUndefined()
   })
 })
