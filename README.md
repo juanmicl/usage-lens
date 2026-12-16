@@ -63,15 +63,20 @@ cell there empty, not `$0.00`. In "What entered the context", the
 dollars are the cost of the re-reads of the source. The advice about
 re-reads, in "What to do", ends with the dollars it speaks of, at list
 price, when every source carries its price. The price is the one
-OpenCode resolves for the model: the one set in the configuration of
-the user first, otherwise the one of models.dev. It is the price of
-today: one that changed during the period is not rebuilt. A model that
-the catalog of OpenCode does not list, or lists without a cost, has no
-price: its tokens are counted apart, and the line of the header says
-which part of the tokens has none; when no model of the period has one,
-the line says that instead of a figure. When the catalog did not answer,
-it says so and no table carries the column. On a plan that does not
-bill per token, the figure is a weight, not a bill.
+OpenCode resolves for the model under the provider of the step: the one
+set in the configuration of the user first, otherwise the one of
+models.dev. When that provider does not sell the model by the token, as
+a subscription does not, the price is the one of the maker: the same
+model under the provider whose id heads the id of the provider of the
+step at a hyphen and sells it by the token (`zai-coding-plan` takes the
+price of `zai`). A price of zero is not read as a price. It is the price
+of today: one that changed during the period is not rebuilt. A model
+that nobody sells by the token, neither under the provider of the step
+nor under its maker, has no price: its tokens are counted apart, and the
+line of the header says which part of the tokens has none; when no model
+of the period has one, the line says that instead of a figure. When the
+catalog did not answer, it says so and no table carries the column. On a
+plan that does not bill per token, the figure is a weight, not a bill.
 
 Opened from inside a session, the page starts on that conversation
 (its root session and sub-agents) over the last 24 hours, with `all`
