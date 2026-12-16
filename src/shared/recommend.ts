@@ -2,7 +2,7 @@
 // 5.1 Recommendations). Pure: one function per rule, `recommend` orders and
 // cuts to five.
 import type { Recommendation, SourceRow } from "./contract"
-import { fmt, pct } from "./format"
+import { fmt, fmtUsd, pct } from "./format"
 
 export type RecommendStats = {
   steps: number
@@ -36,25 +36,34 @@ function longContext(s: RecommendStats): Recommendation | null {
   }
 }
 
-function shellOutput(shares: Map<string, number>): Recommendation | null {
+// `, $part of $whole at list price`, but only when every source carries its
+// cost: a row without one (or an empty list) keeps the figure of today.
+function costSuffix(sources: SourceRow[], key: string): string {
+  if (sources.length === 0 || sources.some((s) => s.cost === undefined)) return ""
+  const whole = sources.reduce((t, s) => t + (s.cost ?? 0), 0)
+  const part = sources.find((s) => s.key === key)?.cost ?? 0
+  return `, ${fmtUsd(part)} of ${fmtUsd(whole)} at list price`
+}
+
+function shellOutput(sources: SourceRow[], shares: Map<string, number>): Recommendation | null {
   const share = shares.get("shell") ?? 0
   if (share <= 0.25) return null
   return {
     rule: "shell-output",
     percent: oneDecimal(share * 100),
-    figure: `${pct(share)} of the re-read cost of new content comes from shell output`,
+    figure: `${pct(share)} of the re-read cost of new content comes from shell output${costSuffix(sources, "shell")}`,
     advice: "Trim the output of tools",
     setting: "tool_output.max_bytes or tool_output.max_lines",
   }
 }
 
-function subagentReports(shares: Map<string, number>): Recommendation | null {
+function subagentReports(sources: SourceRow[], shares: Map<string, number>): Recommendation | null {
   const share = shares.get("subagent result") ?? 0
   if (share <= 0.2) return null
   return {
     rule: "subagent-reports",
     percent: oneDecimal(share * 100),
-    figure: `${pct(share)} of the re-read cost of new content comes from sub-agent results`,
+    figure: `${pct(share)} of the re-read cost of new content comes from sub-agent results${costSuffix(sources, "subagent result")}`,
     advice: "Ask the sub-agents for shorter reports",
   }
 }
@@ -66,7 +75,7 @@ function unusedSkill(sources: SourceRow[], shares: Map<string, number>): Recomme
   return {
     rule: "unused-skill",
     percent: oneDecimal(share * 100),
-    figure: `a skill loaded ${skill.count} times for ${pct(share)} of the cost`,
+    figure: `a skill loaded ${skill.count} times for ${pct(share)} of the cost${costSuffix(sources, "skill")}`,
     advice: "Take it out of the list",
   }
 }
@@ -105,8 +114,8 @@ export function recommend(s: RecommendStats): Recommendation[] {
   const cost = sources === null ? 0 : sources.reduce((t, x) => t + x.downstream, 0)
   const all = [
     longContext(s),
-    sources !== null && cost > 0 ? shellOutput(shares) : null,
-    sources !== null && cost > 0 ? subagentReports(shares) : null,
+    sources !== null && cost > 0 ? shellOutput(sources, shares) : null,
+    sources !== null && cost > 0 ? subagentReports(sources, shares) : null,
     sources !== null && cost > 0 ? unusedSkill(sources, shares) : null,
     heavyStart(s),
     longConversation(s),

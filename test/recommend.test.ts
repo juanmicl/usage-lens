@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import type { SourceRow } from "../src/shared/contract"
 import { recommend, type RecommendStats } from "../src/shared/recommend"
 const base: RecommendStats = { steps: 100, totalTokens: 100_000, maxContext: 100_000, meanContext: 100_000, stepsOver300k: 0,
   sources: [{ key: "read", count: 1, growth: 10, downstream: 90 }, { key: "shell", count: 1, growth: 10, downstream: 10 }], fixedCost: [], conversations: [] }
@@ -22,6 +23,21 @@ describe("recommend", () => {
   it("flags a skill loaded three times for almost nothing", () => {
     const [r] = recommend({ ...base, sources: [{ key: "skill", count: 3, growth: 10, downstream: 1 }, { key: "read", count: 1, growth: 10, downstream: 999 }] })
     expect(r).toMatchObject({ rule: "unused-skill", figure: "a skill loaded 3 times for 0.1 % of the cost", advice: "Take it out of the list" })
+  })
+  it("says the dollars of the re-reads when every source carries them", () => {
+    const sources: SourceRow[] = [{ key: "shell", count: 1, growth: 10, downstream: 300, cost: 0.12 }, { key: "read", count: 1, growth: 10, downstream: 100, cost: 0.04 }]
+    const [r] = recommend({ ...base, sources })
+    expect(r.figure).toBe("75.0 % of the re-read cost of new content comes from shell output, $0.12 of $0.16 at list price")
+  })
+  it("says no dollars when one source carries none", () => {
+    const sources: SourceRow[] = [{ key: "shell", count: 1, growth: 10, downstream: 300, cost: 0.12 }, { key: "read", count: 1, growth: 10, downstream: 100 }]
+    const [r] = recommend({ ...base, sources })
+    expect(r.figure).toBe("75.0 % of the re-read cost of new content comes from shell output")
+  })
+  it("says the dollars of a skill that is loaded and hardly read", () => {
+    const sources: SourceRow[] = [{ key: "skill", count: 3, growth: 10, downstream: 5, cost: 0.01 }, { key: "read", count: 1, growth: 10, downstream: 995, cost: 0.99 }]
+    const r = recommend({ ...base, sources }).find((x) => x.rule === "unused-skill")
+    expect(r?.figure).toBe("a skill loaded 3 times for 0.5 % of the cost, $0.01 of $1.00 at list price")
   })
   it("flags an agent that is expensive to start", () => {
     const [r] = recommend({ ...base, fixedCost: [{ agent: "fixer", median: 42_106, samples: 178 }, { agent: "oracle", median: 28_954, samples: 150 }] })
