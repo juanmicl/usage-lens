@@ -10,7 +10,8 @@ release that he hands to you.
 
 usage-lens is a plugin for OpenCode 2: a `/usage-lens` page that shows
 which agent, conversation and source spends the tokens, and what to do
-about it. The package is
+about it. The page also shows what the tokens cost at list price. The
+package is
 `opencode-usage-lens` on npm (the registry refused the name
 `usage-lens`: too close to an existing package). Not built by the
 OpenCode team.

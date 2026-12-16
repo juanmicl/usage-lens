@@ -20,6 +20,18 @@ you installed the bare name (`opencode-usage-lens`), update manually
 with `opencode plugin update`. Restart the terminal and choose "Usage"
 in the palette of commands, or type `/usage-lens`.
 
+The prices are on by default. To turn them off, give the entry of the
+plugin its `options` in the same key:
+
+```jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugins": [{ "package": "opencode-usage-lens@latest", "options": { "prices": false } }]
+}
+```
+
+With `prices` false the page shows no cost.
+
 ## What it shows
 
 The header holds the total tokens, the steps, the conversations and the
@@ -28,12 +40,35 @@ hours with its rate an hour. Below it: tokens by agent and by model, the
 five largest conversations, what entered the context by source (an
 estimate, marked with an approximate sign), what starting a session
 costs per agent, and up to five recommendations, each with its figure
-and its setting. From 100 columns, below them: what every request carries whatever the
+and its setting. From the width where the page splits into two columns,
+below them: what every request carries whatever the
 conversation (the prompt of the agent, the files of instructions, the
 tools, the skills, the instructions of OpenCode itself), measured by
 OpenCode on one session per agent and broken down into the items of
 each row (the share of a skill is an estimate from the size of its
-entry in the catalog, marked the same way).
+entry in the catalog, marked the same way). With the prices on, the
+default, the split sits at 116 columns while the widest cell of dollars
+is 7 characters; with the prices off, or when the catalog of models did
+not answer, at 100. It moves with that cell: a row at $1,234.50 or more
+moves it to 120. The widths were measured on 2026-12-16 and are written
+in docs/checklist.md.
+
+The page also says what the tokens cost. The header carries a line with
+what the period cost at list price. The tables by agent and by model,
+the five largest conversations and "What entered the context" carry
+what each row cost in a column `price`, drawn when one of their rows
+has a cost; a row without a price leaves its cell there empty, not
+`$0.00`. In "What entered the context", the dollars are the cost of the
+re-reads of the source. The advice about re-reads, in "What to do",
+ends with the dollars it speaks of, at list price. The price is the one
+OpenCode resolves for the model: the one set in the configuration of
+the user first, otherwise the one of models.dev. It is the price of
+today: one that changed during the period is not rebuilt. A model that
+the catalog of OpenCode does not list, or lists without a cost, has no
+price: its tokens are counted apart, and the line of the header says
+which part of the tokens has none. When the catalog did not answer, the
+line of the header says so and no table carries the column. On a plan
+that does not bill per token, the figure is a weight, not a bill.
 
 Opened from inside a session, the page starts on that conversation
 (its root session and sub-agents) over the last 24 hours, with `all`
@@ -50,7 +85,9 @@ and `esc` goes back to the screen you came from.
 ## How it works
 
 It reads the database of OpenCode read-only. It sends nothing to the
-model and writes nothing into the conversation. For what every request
+model and writes nothing into the conversation. For the cost, the server
+part asks OpenCode for the catalog of its models; the plugin reads no
+file of configuration and bundles no price list. For what every request
 carries, the page also asks OpenCode for its own measurement of the
 context of one session per agent (without the text of that context) and
 for the list of skills. That answer carries the content and the path of
