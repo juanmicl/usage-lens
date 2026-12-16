@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { barText, colorIndex, costNote, cutEnd, errorText, formatRange, helpGroups, huePlaces, layoutFor, nextPeriod, priceCells, priceRoom, shadeOf, stackedWidths, visibleFile, visibleProject, visibleTitle, type HelpGroup } from "../src/tui/view"
+import { barText, colorIndex, costNote, cutEnd, errorText, formatRange, helpGroups, huePlaces, layoutFor, nextPeriod, PRICE_HEAD, priceCells, priceRoom, shadeOf, stackedWidths, visibleFile, visibleProject, visibleTitle, type HelpGroup } from "../src/tui/view"
 import { SESSION_PERIODS } from "../src/shared/contract"
 import { STANDING_ROW_NAMES } from "../src/tui/standing"
 describe("view", () => {
@@ -241,6 +241,12 @@ describe("costNote", () => {
     expect(costNote({ usd: 0.01665, unpriced: 9_000 }, 27_140)).toBe("$0.02 at list price · no price for 33.2 % of the tokens")
     expect(costNote({ usd: 0.01665, unpriced: 9_000 }, 0)).toBe("$0.02 at list price")
   })
+  it("says under 0.1 % when the share without a price rounds to nothing", () => {
+    expect(costNote({ usd: 305.1, unpriced: 400 }, 1_370_000_000)).toBe("$305.10 at list price · no price for under 0.1 % of the tokens")
+  })
+  it("says when no model of the period has a price", () => {
+    expect(costNote({ usd: 0, unpriced: 27_140 }, 27_140)).toBe("Cost at list price: no model of this period has a price.")
+  })
 })
 
 describe("priceCells", () => {
@@ -253,7 +259,10 @@ describe("priceCells", () => {
   })
   it("takes the room of its column from the table: nothing without a column, else the gap before it and the width of the widest of its cells and of its heading", () => {
     expect(priceRoom([{}, {}], 1)).toBe(0)
-    expect(priceRoom([{ cost: 0 }, {}], 1)).toBe(6)
+    expect(priceRoom([{ cost: 0 }, {}], 1)).toBe(7)     // the heading "list $" of six, wider than the cell of five
     expect(priceRoom([{ cost: 12.4 }, { cost: 1234.5 }], 2)).toBe(11)
+  })
+  it("marks the column as list price in its heading", () => {
+    expect(PRICE_HEAD).toBe("list $")
   })
 })

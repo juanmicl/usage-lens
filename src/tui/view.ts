@@ -155,11 +155,15 @@ export function cutEnd(text: string, room: number): string {
 const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" })
 const DAY_AND_TIME = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
 
-/** The line of the cost in the header: empty without a cost; the cost at list price, then the tokens without a price when there are some. */
+/** The line of the cost in the header: empty without a cost; the cost at list price, then the tokens without a price when there are some; the sentence of no price when no model of the period has one. */
 export function costNote(cost: ListCost | undefined, tokens: number): string {
   if (cost === undefined) return ""
   if ("unavailable" in cost) return "Cost at list price: the catalog of models did not answer."
-  const unpriced = tokens > 0 && cost.unpriced > 0 ? ` · no price for ${pct(cost.unpriced / tokens)} of the tokens` : ""
+  // A figure of zero would read as a price known to be zero, and a share that rounds
+  // to 0.0 % would read as no missing price at all.
+  if (tokens > 0 && cost.unpriced >= tokens) return "Cost at list price: no model of this period has a price."
+  const share = tokens > 0 ? cost.unpriced / tokens : 0
+  const unpriced = share > 0 ? ` · no price for ${share < 0.0005 ? "under 0.1 %" : pct(share)} of the tokens` : ""
   return `${fmtUsd(cost.usd)} at list price${unpriced}`
 }
 
@@ -169,8 +173,8 @@ export function priceCells(rows: readonly { cost?: number }[]): string[] | undef
   return rows.map((row) => (row.cost === undefined ? "" : fmtUsd(row.cost)))
 }
 
-// It says "price", not "list price": the line of the cost in the header, over the tables, says "at list price", and a wider column would keep the page in one column on terminals that have two today.
-export const PRICE_HEAD = "price"
+// It says "list $", and not "list price": the mark of the design sits in the heading of the column, once per table, and six cells cost no width while the cells of dollars are six characters or more, the column being as wide as the widest of its heading and its cells.
+export const PRICE_HEAD = "list $"
 
 /** The cells the column of price of a table takes in the column of the page: none when the table carries no column, else the gap before it and its width. */
 export function priceRoom(rows: readonly { cost?: number }[], gap: number): number {
