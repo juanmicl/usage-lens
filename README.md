@@ -67,9 +67,10 @@ OpenCode resolves for the model under the provider of the step: the one
 set in the configuration of the user first, otherwise the one of
 models.dev. When that provider does not sell the model by the token, as
 a subscription does not, the price is the one of the maker: the same
-model under the provider whose id heads the id of the provider of the
-step at a hyphen and sells it by the token (`zai-coding-plan` takes the
-price of `zai`). A price of zero is not read as a price. It is the price
+model under the provider whose id is the longest that heads the id of
+the provider of the step at a hyphen and sells it by the token
+(`zai-coding-plan` takes the price of `zai`). A price of zero is not
+read as a price. It is the price
 of today: one that changed during the period is not rebuilt. A model
 that nobody sells by the token, neither under the provider of the step
 nor under its maker, has no price: its tokens are counted apart, and the

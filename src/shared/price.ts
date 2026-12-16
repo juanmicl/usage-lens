@@ -41,7 +41,7 @@ export function pricesOf(catalog: unknown): ModelPrice[] {
   return prices
 }
 
-/** The lookup of a catalog: by provider and id, else by provider and `modelID`, never blind to the provider. The variant of the key is not read. A provider that sells nothing by the token lends its step the price of the maker: the longest seller whose id heads its own at a hyphen. */
+/** The lookup of a catalog: by provider and id, else by provider and `modelID`, never blind to the provider. The variant of the key is not read. A step of a provider that does not sell its model by the token takes the price of the maker: the longest seller whose id heads its own at a hyphen. */
 export function priceIndex(prices: readonly ModelPrice[]): PriceLookup {
   const key = (provider: string, model: string): string => `${provider}\u0000${model}`
   const byId = new Map<string, ModelCost[]>()
