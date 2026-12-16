@@ -14,7 +14,9 @@ export function nextPeriod(p: ReportPeriod, dir: 1 | -1, periods: readonly Repor
 // column of the page is tight so that the names keep room, none where there is
 // none, and more on a wide terminal, where a column has room to spare: twelve
 // from 150, sixteen from 180, twenty from 240, and no more past it. No figure
-// is ever given up for one.
+// is ever given up for one. The widths hold without a column of price
+// (`extra` 0); with one, every edge moves `extra` cells later in one column
+// and twice as much in two.
 export type Layout = { readonly columns: 1 | 2; readonly cells: number }
 const LAYOUTS: [from: number, layout: Layout][] = [
   [0, { columns: 1, cells: 0 }],

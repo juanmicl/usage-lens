@@ -229,7 +229,7 @@ function sourcesOf(rows: Rows, read?: Map<StepRow, number>): SourceRow[] {
   const acc = new Map<string, { count: number; growth: number; downstream: number; cost: number; reRead: boolean; pricedRead: boolean }>()
   for (const [sessionId, unsorted] of stepsOf) {
     const steps = [...unsorted].sort((a, b) => a.time - b.time)
-    const readOf = read && steps.map((st) => read.get(st)) // one lookup per step: a Map.get per turn of the hot loop below costs about twice the scan
+    const readOf = read && steps.map((st) => read.get(st)) // the price of a cache read is looked up once per step, outside the quadratic loop below
     const comps = compsOf.get(sessionId) ?? []
     const startsChain = (n: number): boolean => comps.some((t) => t.time > steps[n - 1].time && t.time <= steps[n].time)
     for (let n = 1; n < steps.length; n++) {

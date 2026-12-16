@@ -529,7 +529,7 @@ const footerParts = (groups: HelpGroup[]): Part[] =>
 function Report(props: { p: () => Palette; r: Report; standing: Standing | null; hidden: boolean; loading: boolean; width: number }) {
   const inSession = props.r.session !== undefined
   const innerWidth = () => Math.max(0, props.width - 4)
-  // The tables that carry a column of price take its room in the column of the page (one gap in the tables of shares, two in the sources): the page is laid out as a terminal that much narrower in each of its columns, so that the names keep the room they keep without it.
+  // The room of the column of price in the column of the page, at the gaps the tables draw with in two columns: one in the tables of shares, two in the sources, the larger of the two. The gap of two that one column draws with is not counted, nor the column of the conversations: a name there keeps a cell less.
   const shares = priceRoom([...props.r.byAgent, ...props.r.byModel], 1)
   const sources = props.r.sources
   const extra = Math.max(shares, "truncated" in sources ? 0 : priceRoom(sources, 2))
