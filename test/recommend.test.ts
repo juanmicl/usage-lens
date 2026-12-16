@@ -29,6 +29,11 @@ describe("recommend", () => {
     const [r] = recommend({ ...base, sources })
     expect(r.figure).toBe("75.0 % of the re-read cost of new content comes from shell output, $0.12 of $0.16 at list price")
   })
+  it("says the dollars of the sub-agent reports, whose key is not its rule", () => {
+    const sources: SourceRow[] = [{ key: "subagent result", count: 1, growth: 10, downstream: 300, cost: 0.3 }, { key: "read", count: 1, growth: 10, downstream: 100, cost: 0.05 }]
+    const [r] = recommend({ ...base, sources })
+    expect(r.figure).toBe("75.0 % of the re-read cost of new content comes from sub-agent results, $0.30 of $0.35 at list price")
+  })
   it("says no dollars when one source carries none", () => {
     const sources: SourceRow[] = [{ key: "shell", count: 1, growth: 10, downstream: 300, cost: 0.12 }, { key: "read", count: 1, growth: 10, downstream: 100 }]
     const [r] = recommend({ ...base, sources })

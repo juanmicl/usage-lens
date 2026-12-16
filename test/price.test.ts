@@ -25,6 +25,19 @@ describe("pricesOf", () => {
     expect(pricesOf(undefined)).toEqual([])
     expect(pricesOf({ data: [] })).toEqual([])
   })
+  it("leaves a model without a price at the boundary of trust: no array, no cache, a negative or an infinite price", () => {
+    expect(pricesOf([
+      rawModel("prov", "str", "not an array" as unknown as unknown[]),
+      rawModel("prov", "no-cache", [{ input: 1, output: 2 }]),
+      rawModel("prov", "neg", [rawCost(-1, 2, 0.1, 1)]),
+      rawModel("prov", "inf", [rawCost(Number.POSITIVE_INFINITY, 2, 0.1, 1)]),
+    ])).toEqual([
+      { provider: "prov", id: "str", modelId: "str", costs: [] },
+      { provider: "prov", id: "no-cache", modelId: "no-cache", costs: [] },
+      { provider: "prov", id: "neg", modelId: "neg", costs: [] },
+      { provider: "prov", id: "inf", modelId: "inf", costs: [] },
+    ])
+  })
 })
 
 describe("costAt", () => {
@@ -37,6 +50,10 @@ describe("costAt", () => {
   it("answers undefined under every tier, and without a cost", () => {
     expect(costAt([cost(2.5, 15, 0.25, 3.125, 200_000)], 1_000)).toBeUndefined()
     expect(costAt([], 1_000)).toBeUndefined()
+  })
+  it("reads a tier of size 0 as a tier, from a context of 0", () => {
+    const zero = cost(1, 2, 0.1, 1, 0)
+    expect(costAt([zero], 0)).toBe(zero)
   })
 })
 

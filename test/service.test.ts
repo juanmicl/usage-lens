@@ -106,6 +106,10 @@ it("prices the report from the catalog it is given", async () => {
   expect(r.byAgent[0].cost).toBeCloseTo(0.01593, 10)
   expect(JSON.parse(JSON.stringify(r))).toStrictEqual(r)
 })
+it("reads a catalog whose models carry no cost as one that answered", async () => {
+  const r = await createService({ env: env(), clock: () => 0, now: () => NOW, catalog: async () => [{ providerID: "prov", id: "glm-5.4", modelID: "glm-5.4" }] }).report("7d")
+  expect(r.totals.cost).toEqual({ usd: 0, unpriced: 27_140 })   // not { unavailable: true }
+})
 it("answers the report without a cost when the price list does not answer", async () => {
   const answers = [async () => { throw new Error("down") }, async () => [], async () => "not a catalog"]
   for (const answer of answers) {
