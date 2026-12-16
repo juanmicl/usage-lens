@@ -106,6 +106,8 @@ describe("priceIndex", () => {
       { provider: "zai-coding-plan", id: "glm-5.3-flash", modelId: "glm-5.3-flash", costs: [plan] },
       { provider: "zai", id: "glm-5.4", modelId: "glm-5.4", costs: [cost(1.4, 4.4, 0.26, 0)] },
       { provider: "zai", id: "flash", modelId: "glm-5.3-flash", costs: [cost(0.15, 0.5, 0.03, 0)] },
+      { provider: "zai", id: "glm-4.6", modelId: "glm-4.6", costs: [cost(0.6, 2.2, 0.11, 0)] },
+      { provider: "zai-coding-plan", id: "glm-4.6", modelId: "glm-4.6", costs: [cost(2, 8, 0.4, 0)] },
       { provider: "alibaba", id: "glm-5.4", modelId: "glm-5.4", costs: [cost(1.4, 4.4, 0.28, 0)] },
       { provider: "alibaba-token-plan", id: "glm-5.4", modelId: "glm-5.4", costs: [plan] },
       { provider: "alibaba-token-plan-cn", id: "glm-5.4", modelId: "glm-5.4", costs: [plan] },
@@ -118,6 +120,7 @@ describe("priceIndex", () => {
     expect(lookup("zai-coding-plan", "glm-5.3-flash")).toEqual([cost(0.15, 0.5, 0.03, 0)]) // by modelID under the maker
     expect(lookup("alibaba-token-plan-cn", "glm-5.4")).toEqual([cost(1.4, 4.4, 0.28, 0)])  // a plan over a plan: the longest id that sells
     expect(lookup("zhipuai", "glm-5.4")).toEqual([cost(1.19516, 4.18306, 0.29879, 0)])    // the price of the provider of the step wins
+    expect(lookup("zai-coding-plan", "glm-4.6")).toEqual([cost(2, 8, 0.4, 0)])             // its own price wins over a cheaper maker
     expect(lookup("alibaba", "glm-5.4")).toEqual([cost(1.4, 4.4, 0.28, 0)])
     expect(lookup("volcengine-coding-plan", "glm-5.4")).toBeUndefined()                     // no maker sells it
     expect(lookup("ollama", "glm-5.4")).toBeUndefined()                                    // a seller is never taken from below
