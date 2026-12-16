@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { barText, colorIndex, cutEnd, errorText, formatRange, helpGroups, huePlaces, layoutFor, nextPeriod, shadeOf, stackedWidths, visibleFile, visibleProject, visibleTitle, type HelpGroup } from "../src/tui/view"
+import { barText, colorIndex, costNote, cutEnd, errorText, formatRange, helpGroups, huePlaces, layoutFor, nextPeriod, priceCells, priceRoom, shadeOf, stackedWidths, visibleFile, visibleProject, visibleTitle, type HelpGroup } from "../src/tui/view"
 import { SESSION_PERIODS } from "../src/shared/contract"
 import { STANDING_ROW_NAMES } from "../src/tui/standing"
 describe("view", () => {
@@ -204,6 +204,19 @@ describe("view", () => {
     expect(layoutFor(240)).toBe(layoutFor(400))
     expect(layoutFor(0)).toBe(layoutFor(51))
   })
+  it("lays the page out as a terminal narrower in each of its columns when they carry cells more, those of a column of price", () => {
+    // Seven cells more in a column of the page (a column of six and the gap before it): two columns need fourteen more, and so does each step of a bar in two columns.
+    for (const width of [114, 120, 128, 129, 133, 134, 163, 164, 193, 194, 253, 254, 400]) expect(layoutFor(width, 7), String(width)).toBe(layoutFor(width - 14))
+    // In one column the seven cells come once: the bars of eight cells begin at 67, and two columns never below 114.
+    expect(layoutFor(66, 7)).toEqual({ columns: 1, cells: 4 })
+    expect(layoutFor(67, 7)).toEqual({ columns: 1, cells: 8 })
+    expect(layoutFor(113, 7)).toEqual({ columns: 1, cells: 8 })
+    expect(layoutFor(114, 7)).toEqual({ columns: 2, cells: 4 })
+    // At 80 columns the page has the room: the layout of today, the same object.
+    expect(layoutFor(80, 7)).toBe(layoutFor(80))
+    expect(layoutFor(80, 9)).toBe(layoutFor(80))
+    expect(layoutFor(100, 0)).toBe(layoutFor(100))
+  })
   it("gives a shade that keeps 3:1 whenever the hue has one", () => {
     // Every hue of the theme of OpenCode, in both modes, as the plugin sees it.
     const themes = [
@@ -217,5 +230,30 @@ describe("view", () => {
       if (best >= 3) expect(contrast(chosen, t.back)).toBeGreaterThanOrEqual(3)
       else expect(chosen).toBe(t.back)
     }
+  })
+})
+
+describe("costNote", () => {
+  it("says nothing without a cost", () => { expect(costNote(undefined, 27_140)).toBe("") })
+  it("says when the price list did not answer", () => { expect(costNote({ unavailable: true }, 27_140)).toBe("Cost at list price: the catalog of models did not answer.") })
+  it("writes the cost, and the tokens without a price when there are some", () => {
+    expect(costNote({ usd: 12.4, unpriced: 0 }, 27_140)).toBe("$12.40 at list price")
+    expect(costNote({ usd: 0.01665, unpriced: 9_000 }, 27_140)).toBe("$0.02 at list price · no price for 33.2 % of the tokens")
+    expect(costNote({ usd: 0.01665, unpriced: 9_000 }, 0)).toBe("$0.02 at list price")
+  })
+})
+
+describe("priceCells", () => {
+  it("draws no column when no row carries a cost: the page of today, with no empty cell", () => {
+    expect(priceCells([])).toBeUndefined()
+    expect(priceCells([{}, {}])).toBeUndefined()
+  })
+  it("writes the dollars of a row that carries a cost and an empty cell for one that does not; a cost of zero is a price", () => {
+    expect(priceCells([{ cost: 12.4 }, {}, { cost: 0 }, { cost: 0.004 }, { cost: 1234.5 }])).toEqual(["$12.40", "", "$0.00", "<$0.01", "$1,234.50"])
+  })
+  it("takes the room of its column from the table: nothing without a column, else the gap before it and the width of the widest of its cells and of its heading", () => {
+    expect(priceRoom([{}, {}], 1)).toBe(0)
+    expect(priceRoom([{ cost: 0 }, {}], 1)).toBe(6)
+    expect(priceRoom([{ cost: 12.4 }, { cost: 1234.5 }], 2)).toBe(11)
   })
 })

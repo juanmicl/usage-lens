@@ -12,7 +12,7 @@ import { PERIODS, SESSION_PERIODS, type Recommendation, type Report, type Report
 import { fmt, pct } from "../shared/format"
 import { createLens, errorCode } from "./client"
 import { standingLabel, standingNote, standingOf, standingSamples, standingSkillsNote, STANDING_ROW_NAMES, type Standing, type StandingRow } from "./standing"
-import { barText, colorIndex, cutEnd, errorText, formatRange, helpGroups, huePlaces, layoutFor, nextPeriod, shadeOf, stackedWidths, visibleProject, visibleTitle, type HelpGroup, type Layout } from "./view"
+import { barText, colorIndex, costNote, cutEnd, errorText, formatRange, helpGroups, huePlaces, layoutFor, nextPeriod, priceCells, PRICE_HEAD, priceRoom, shadeOf, stackedWidths, visibleProject, visibleTitle, type HelpGroup, type Layout } from "./view"
 
 type TuiContext = Plugin.Context
 type Theme = TuiContext["theme"]
@@ -216,13 +216,16 @@ function Table(props: { p: () => Palette; head: string[]; rows: Row[]; empty: st
 }
 
 const SHARE_HEAD = ["name", "sessions", "steps", "tokens", "share"]
-const shareRow = (r: Share): Row => ({ name: r.key, figures: [fmt(r.sessions), fmt(r.steps), fmt(total(r.tokens)), pct(r.share)], part: r.share })
+/** The figures of a row, then the cell of its price when the table carries the column (`priceCells`): empty for a row without a cost. */
+const withPrice = (figures: string[], prices: string[] | undefined, i: number): string[] => (prices ? [...figures, prices[i]] : figures)
+const shareRow = (r: Share, prices: string[] | undefined, i: number): Row => ({ name: r.key, figures: withPrice([fmt(r.sessions), fmt(r.steps), fmt(total(r.tokens)), pct(r.share)], prices, i), part: r.share })
 
-/** One of the two "who spends it" tables: a bar of the share between the tokens and the percentage. */
+/** One of the two "who spends it" tables: a bar of the share between the tokens and the percentage; the price of a row in a last column when a row of the table carries one. */
 function Shares(props: { p: () => Palette; title: string; rows: Share[]; w?: number[]; gap?: number; cells: number }) {
+  const prices = priceCells(props.rows)
   return (
     <Section p={props.p} title={props.title}>
-      <Table p={props.p} head={SHARE_HEAD} rows={props.rows.map(shareRow)} w={props.w} gap={props.gap} bar={3} cells={props.cells} empty="No steps in this period." />
+      <Table p={props.p} head={prices ? [...SHARE_HEAD, PRICE_HEAD] : SHARE_HEAD} rows={props.rows.map((r, i) => shareRow(r, prices, i))} w={props.w} gap={props.gap} bar={3} cells={props.cells} empty="No steps in this period." />
     </Section>
   )
 }
@@ -238,8 +241,10 @@ function Conversations(props: { p: () => Palette; r: Report; hidden: boolean }) 
   }
   const tokens = list.map((c) => fmt(total(c.tokens)))
   const shares = list.map((c) => pct(c.share))
+  const prices = priceCells(list)
   const wTokens = Math.max("tokens".length, ...tokens.map((s) => s.length))
   const wShare = Math.max("share".length, ...shares.map((s) => s.length))
+  const wPrice = Math.max(PRICE_HEAD.length, ...(prices ?? []).map((s) => s.length))
   // The second line of a conversation: its folder, its sessions and its agents.
   const meta = (c: Report["conversations"][number]) => {
     // The loader names "?" what has no name: a conversation without a folder shows none, hidden or not.
@@ -253,6 +258,7 @@ function Conversations(props: { p: () => Palette; r: Report; hidden: boolean }) 
           <text flexGrow={1} minWidth={0} fg={props.p().muted}>title</text>
           <text flexShrink={0} fg={props.p().muted}>{"tokens".padStart(wTokens)}</text>
           <text flexShrink={0} fg={props.p().muted}>{"share".padStart(wShare)}</text>
+          {prices ? <text flexShrink={0} fg={props.p().muted}>{PRICE_HEAD.padStart(wPrice)}</text> : null}
         </box>
         {list.map((c, i) => (
           <box flexDirection="column">
@@ -260,6 +266,7 @@ function Conversations(props: { p: () => Palette; r: Report; hidden: boolean }) 
               <Fit text={visibleTitle(c.title.trim(), c.id, props.hidden) || "Untitled"} fg={() => props.p().base} />
               <text flexShrink={0} fg={props.p().base}>{tokens[i].padStart(wTokens)}</text>
               <text flexShrink={0} fg={props.p().base}>{shares[i].padStart(wShare)}</text>
+              {prices ? <text flexShrink={0} fg={props.p().base}>{prices[i].padStart(wPrice)}</text> : null}
             </box>
             <box flexDirection="row" paddingLeft={2}>
               <Fit text={meta(c)} fg={() => props.p().muted} />
@@ -271,11 +278,12 @@ function Conversations(props: { p: () => Palette; r: Report; hidden: boolean }) 
   )
 }
 
-/** The sources: a bar of the part of each in the whole re-read cost, at the end of the row (the table has no column for it, and the bar adds none). */
+/** The sources: a bar of the part of each in the whole re-read cost, at the end of the row (the table has no column for it, and the bar adds none). The price of the re-read stands beside its tokens when a source carries one. */
 function Sources(props: { p: () => Palette; r: Report; cells: number }) {
   const s = props.r.sources
   const whole = "truncated" in s ? 0 : s.reduce((t, x) => t + x.downstream, 0)
-  const rows: Row[] = "truncated" in s ? [] : s.map((x) => ({ name: x.key, figures: [`${fmt(x.growth)} ≈`, `${fmt(x.downstream)} ≈`], part: whole > 0 ? x.downstream / whole : 0 }))
+  const prices = "truncated" in s ? undefined : priceCells(s)
+  const rows: Row[] = "truncated" in s ? [] : s.map((x, i) => ({ name: x.key, figures: withPrice([`${fmt(x.growth)} ≈`, `${fmt(x.downstream)} ≈`], prices, i), part: whole > 0 ? x.downstream / whole : 0 }))
   return (
     <Section p={props.p} title="What entered the context">
       {"truncated" in s ? (
@@ -284,9 +292,10 @@ function Sources(props: { p: () => Palette; r: Report; cells: number }) {
         <>
           <Table
             p={props.p}
-            head={["source", "entered", "re-read cost"]}
+            head={["source", "entered", "re-read cost", ...(prices ? [PRICE_HEAD] : [])]}
             rows={rows}
-            bar={2}
+            // The bar stays at the end of the row, after the column of price when there is one.
+            bar={prices ? 3 : 2}
             cells={props.cells}
             empty="Nothing entered the context in this period."
           />
@@ -435,7 +444,9 @@ function Advice(props: { p: () => Palette; list: Recommendation[] }) {
 
 /** Every section in one column, in the order of the page. Stacked, the two tables of shares share the width of their columns. */
 function OneColumn(props: { p: () => Palette; r: Report; standing: Standing | null; hidden: boolean; cells: number; width: number }) {
-  const shareW = widths(SHARE_HEAD, [...props.r.byAgent, ...props.r.byModel].map(shareRow))
+  // The prices of both tables together: the widths are shared, so the column of one is as wide as the widest cell of either.
+  const prices = priceCells([...props.r.byAgent, ...props.r.byModel])
+  const shareW = widths(prices ? [...SHARE_HEAD, PRICE_HEAD] : SHARE_HEAD, [...props.r.byAgent, ...props.r.byModel].map((r, i) => shareRow(r, prices, i)))
   return (
     <box flexDirection="column" rowGap={1}>
       <Shares p={props.p} title="Tokens by agent" rows={props.r.byAgent} w={shareW} cells={props.cells} />
@@ -518,6 +529,11 @@ const footerParts = (groups: HelpGroup[]): Part[] =>
 function Report(props: { p: () => Palette; r: Report; standing: Standing | null; hidden: boolean; loading: boolean; width: number }) {
   const inSession = props.r.session !== undefined
   const innerWidth = () => Math.max(0, props.width - 4)
+  // The tables that carry a column of price take its room in the column of the page (one gap in the tables of shares, two in the sources): the page is laid out as a terminal that much narrower in each of its columns, so that the names keep the room they keep without it.
+  const shares = priceRoom([...props.r.byAgent, ...props.r.byModel], 1)
+  const sources = props.r.sources
+  const extra = Math.max(shares, "truncated" in sources ? 0 : priceRoom(sources, 2))
+  const note = costNote(props.r.totals.cost, total(props.r.totals.tokens))
   return (
     <>
       <box flexDirection="column">
@@ -525,9 +541,10 @@ function Report(props: { p: () => Palette; r: Report; standing: Standing | null;
         <Line p={props.p} parts={notes(props.r, props.loading, props.hidden)} />
         <Line p={props.p} parts={totals(props.r.totals, inSession)} />
         <Line p={props.p} parts={cache(props.r.totals)} />
+        {note ? <Line p={props.p} wrap parts={[[note, "muted"]]} /> : null}
       </box>
       <box height={1} />
-      <Show when={layoutFor(props.width)} keyed>
+      <Show when={layoutFor(props.width, extra)} keyed>
         {(layout: Layout) =>
           layout.columns === 2 ? (
             <TwoColumns p={props.p} r={props.r} standing={props.standing} hidden={props.hidden} cells={layout.cells} width={innerWidth()} />

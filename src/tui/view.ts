@@ -1,7 +1,7 @@
 // Pure helpers for the /usage-lens terminal page: no drawing, no SDK.
 
-import { PERIODS, PERIOD_MS, type ReportPeriod } from "../shared/contract"
-import { hiddenName } from "../shared/format"
+import { PERIODS, PERIOD_MS, type ListCost, type ReportPeriod } from "../shared/contract"
+import { fmtUsd, hiddenName, pct } from "../shared/format"
 
 /** Next period in dir, wrapping around: ("30d", 1) -> "24h". */
 export function nextPeriod(p: ReportPeriod, dir: 1 | -1, periods: readonly ReportPeriod[] = PERIODS): ReportPeriod {
@@ -28,10 +28,10 @@ const LAYOUTS: [from: number, layout: Layout][] = [
   [240, { columns: 2, cells: 20 }],
 ]
 
-/** The layout of a terminal `width` columns wide: that of the last row of `LAYOUTS` which begins at a width it has. The same layout is always the same object, so that what depends on it is drawn again when it changes, and then only. */
-export function layoutFor(width: number): Layout {
+/** The layout of a terminal `width` columns wide, each of its columns carrying `extra` cells of figures more than `LAYOUTS` knows (the column of price and the gap before it): that of the last row of `LAYOUTS` which begins at a width it has, so that the names keep the room they keep without them. The same layout is always the same object, so that what depends on it is drawn again when it changes, and then only. */
+export function layoutFor(width: number, extra = 0): Layout {
   let layout = LAYOUTS[0][1]
-  for (const [from, next] of LAYOUTS) if (width >= from) layout = next
+  for (const [from, next] of LAYOUTS) if (width >= from + extra * next.columns) layout = next
   return layout
 }
 
@@ -154,6 +154,29 @@ export function cutEnd(text: string, room: number): string {
 
 const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" })
 const DAY_AND_TIME = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
+
+/** The line of the cost in the header: empty without a cost; the cost at list price, then the tokens without a price when there are some. */
+export function costNote(cost: ListCost | undefined, tokens: number): string {
+  if (cost === undefined) return ""
+  if ("unavailable" in cost) return "Cost at list price: the catalog of models did not answer."
+  const unpriced = tokens > 0 && cost.unpriced > 0 ? ` · no price for ${pct(cost.unpriced / tokens)} of the tokens` : ""
+  return `${fmtUsd(cost.usd)} at list price${unpriced}`
+}
+
+/** The cells of the column of price of a table, one by row: none when no row carries a cost (the page of today: no column, no empty cell); else the dollars of each row at list price, an empty cell for a row without one. A cost of 0 is a price. */
+export function priceCells(rows: readonly { cost?: number }[]): string[] | undefined {
+  if (!rows.some((row) => row.cost !== undefined)) return undefined
+  return rows.map((row) => (row.cost === undefined ? "" : fmtUsd(row.cost)))
+}
+
+// It says "price", not "list price": the line of the cost in the header, over the tables, says "at list price", and a wider column would keep the page in one column on terminals that have two today.
+export const PRICE_HEAD = "price"
+
+/** The cells the column of price of a table takes in the column of the page: none when the table carries no column, else the gap before it and its width. */
+export function priceRoom(rows: readonly { cost?: number }[], gap: number): number {
+  const cells = priceCells(rows)
+  return cells ? gap + Math.max(PRICE_HEAD.length, ...cells.map((cell) => cell.length)) : 0
+}
 
 /** The dates a report covers, in the local time; "all time" when an "all" report holds no span. */
 export function formatRange(period: ReportPeriod, from: number, to: number): string {
