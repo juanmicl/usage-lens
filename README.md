@@ -50,7 +50,7 @@ entry in the catalog, marked the same way). With the prices on, the
 default, the split sits at 116 columns on the report the page was
 measured with (2026-12-16); with the prices off, or when the catalog of
 models did not answer, at 100. It moves with the widest cell of
-dollars: the split was rendered, and the bands of the bars and its
+dollars. The split was rendered, and the bands of the bars and its
 movement are computed from the layout of the page. The widths are
 written in `docs/checklist.md`.
 
