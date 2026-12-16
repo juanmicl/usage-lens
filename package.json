@@ -1,7 +1,7 @@
 {
   "name": "opencode-usage-lens",
   "version": "0.3.1",
-  "description": "A /usage-lens page for OpenCode: which agent, conversation and source spends the tokens, and what to do about it.",
+  "description": "A /usage-lens page for OpenCode: who spends the tokens (agent, conversation, source), what every request carries in context (your AGENTS.md, tools, skills), and what to do about it.",
   "type": "module",
   "license": "MIT",
   "repository": {
@@ -12,7 +12,10 @@
     "opencode",
     "opencode-plugin",
     "usage",
-    "tokens"
+    "tokens",
+    "context",
+    "AGENTS.md",
+    "token-usage"
   ],
   "exports": {
     ".": "./dist/server.js",
