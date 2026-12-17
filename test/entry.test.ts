@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { DatabaseSync } from "node:sqlite"
 import { afterEach, expect, it, vi } from "vitest"
 import entry from "../src/server/index"
 import { createFixtureDb } from "./fixture-db"
@@ -57,6 +58,42 @@ it("prices the report from the model domain it is handed", async () => {
     expect(r.totals.cost.unpriced).toBe(12_520)
   } finally { vi.useRealTimers(); if (prev === undefined) delete process.env.OPENCODE_DB; else process.env.OPENCODE_DB = prev }
 })
+
+it("prices a subscription at its maker, read from every provider, active or not", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "usage-lens-")); dirs.push(dir)
+  const path = join(dir, "opencode.db"); createFixtureDb(path)
+  // The steps of the fixture then speak of `prov-plan`, a subscription: its catalog is the plan alone.
+  const db = new DatabaseSync(path)
+  db.prepare("update session_message set data = json_set(data, '$.model.providerID', 'prov-plan') where json_extract(data, '$.model.providerID') = 'prov'").run()
+  db.close()
+  vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(NOW)
+  const mine: typeof handlers = {}
+  const plan = { providerID: "prov-plan", id: "glm-5.4", modelID: "glm-5.4", cost: [{ input: 0, output: 0, cache: { read: 0, write: 0 } }] }
+  const maker = { id: "glm-5.4", modelID: "glm-5.4", cost: [{ input: 1, output: 2, cache: { read: 0.1, write: 1 } }] }
+  const ctx = {
+    rpc: { register: async (_d: unknown, h: typeof mine) => Object.assign(mine, h) },
+    model: { list: async () => ({ data: [plan] }) },
+    provider: {
+      transform: async (cb: (editor: unknown) => void) => { cb({ list: () => [{ provider: { id: "prov" }, models: new Map([["glm-5.4", maker]]) }] }); return { dispose: async () => {} } },
+      list: async () => [],
+    },
+  }
+  await entry.setup(ctx as never)
+  const prev = process.env.OPENCODE_DB
+  process.env.OPENCODE_DB = path
+  try {
+    const r = (await mine.report({ period: "7d" }, context)) as { totals: { cost: { usd: number; unpriced: number } } }
+    expect(r.totals.cost.usd).toBeCloseTo(0.01473, 10)                 // the figure of the test above: the price of the maker
+    expect(r.totals.cost.unpriced).toBe(12_520)
+    // Without the domain of the providers, the plan shows no price.
+    const bare: typeof handlers = {}
+    await entry.setup({ rpc: { register: async (_d: unknown, h: typeof bare) => Object.assign(bare, h) }, model: { list: async () => ({ data: [plan] }) } } as never)
+    const r2 = (await bare.report({ period: "7d" }, context)) as { totals: { cost: { usd: number; unpriced: number } } }
+    expect(r2.totals.cost.usd).toBe(0)
+    expect(r2.totals.cost.unpriced).toBeGreaterThan(0)
+  } finally { vi.useRealTimers(); if (prev === undefined) delete process.env.OPENCODE_DB; else process.env.OPENCODE_DB = prev }
+})
+
 it("carries prices false from the options of the plugin", async () => {
   const dir = mkdtempSync(join(tmpdir(), "usage-lens-")); dirs.push(dir)
   const path = join(dir, "opencode.db"); createFixtureDb(path)

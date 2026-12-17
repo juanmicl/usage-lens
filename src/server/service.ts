@@ -38,14 +38,17 @@ export type Service = {
 // The seams of `createService`: `env` replaces process.env (tests pass a
 // fixture path), `clock` serves the budget alone, `now` is the time of the
 // report, `open` replaces the driver, `catalog` answers the models of the
-// catalog (as the model domain does in `data`) and `prices` false turns
-// every cost off.
+// catalog (as the model domain does in `data`), `sellers` answers the
+// entries of every provider, active or not (as the domain provider reads
+// them, in the shape `pricesOf` reads) and `prices` false turns every
+// cost off.
 export type ServiceDeps = {
   env?: Record<string, string | undefined>
   clock?: () => number
   now?: () => number
   open?: (path: string) => Promise<Db>
   catalog?: () => Promise<unknown>
+  sellers?: () => unknown[]
   prices?: boolean
   priceWaitMs?: number
 }
@@ -128,7 +131,9 @@ export function createService(deps: ServiceDeps = {}): Service {
     const skipped = clock() - start >= BUDGET_MS / 2
     if (!skipped) rows.items = loadItems(handle, from, to, rows.sessionIds)
     const list = catalog !== undefined ? pricesOf(catalog) : []
-    const prices = list.length > 0 ? priceIndex(list) : undefined
+    // The makers are looked for in every provider, active or not; the price of the provider of the step stays in `prices` alone.
+    const makers = wantPrices && deps.sellers ? pricesOf(deps.sellers()) : []
+    const prices = list.length > 0 || makers.length > 0 ? priceIndex(list, makers) : undefined
     const result = compute(rows, effective, to, { sources: true, session: rows.session, prices })
     if (wantPrices && !prices) result.totals.cost = { unavailable: true } satisfies ListCost
     const slow = clock() - start > BUDGET_MS

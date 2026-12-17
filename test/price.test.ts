@@ -133,4 +133,10 @@ describe("priceIndex", () => {
     expect(lookup("zai-coding-plan", "glm-4.6")).toEqual([cost(0.6, 2.2, 0.11, 0)])
     expect(lookup("other-plan", "glm-4.6")).toBeUndefined()
   })
+  it("finds the maker among the sellers given apart, when the catalog of the step holds only its provider", () => {
+    const plan = { provider: "zai-coding-plan", id: "glm-5.4", modelId: "glm-5.4", costs: [cost(0, 0, 0, 0)] }
+    const zai = { provider: "zai", id: "glm-5.4", modelId: "glm-5.4", costs: [cost(1.4, 4.4, 0.26, 0)] }
+    expect(priceIndex([plan], [zai])("zai-coding-plan", "glm-5.4#max")).toEqual([cost(1.4, 4.4, 0.26, 0)])
+    expect(priceIndex([plan])("zai-coding-plan", "glm-5.4")).toBeUndefined()
+  })
 })
