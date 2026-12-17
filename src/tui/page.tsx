@@ -332,6 +332,13 @@ const STANDING_COLUMNS = 4
 const standingPrice = (n: { cached?: number; uncached?: number }): [string, string] | undefined => (n.cached === undefined || n.uncached === undefined ? undefined : [fmtUsdFine(n.cached), fmtUsdFine(n.uncached)])
 const standingPriceLine = ([cached, uncached]: [string, string]) => `${cached} at the cached price · ${uncached} at the uncached price`
 
+/** What a row or an item of the band says of its dollars for one request: with the columns, two cells at the end of its line, empty without a price; without them, a muted line under it, and none without a price. Not for one request (`perRequest` false): empty cells, or nothing, as for the prompts of the agents, which differ per agent like their tokens, of which the page shows none per request. */
+const standingDollars = (n: { cached?: number; uncached?: number }, columns: boolean, perRequest = true): { cells?: [string, string]; under?: string } => {
+  const price = perRequest ? standingPrice(n) : undefined
+  if (columns) return { cells: price ?? ["", ""] }
+  return price ? { under: standingPriceLine(price) } : {}
+}
+
 /** The line of the band in segments: the tokens of today, then what a request costs at both prices, which only a band where every sample has a price carries. A segment never parts from its words where the line wraps. */
 const standingHero = (s: Standing): Part[][] => {
   const mark = s.estimated ? " ≈" : ""
@@ -364,9 +371,8 @@ function StackedBar(props: { p: () => Palette; rows: Standing["rows"]; width: nu
 /** The items under a row. With `columns`, the dollars of an item stand in two cells at the end of its line; without, on a muted line under it, then `cut` under the first. */
 const standingChildren = (s: Standing, row: StandingRow, hidden: boolean, mark: string, columns: boolean, cut?: string): ChildRow[] => {
   const priced = (name: string, figures: string[], n: { cached?: number; uncached?: number }): ChildRow => {
-    const price = standingPrice(n)
-    if (columns) return { name, figures: [...figures, ...(price ?? ["", ""])] }
-    return price ? { name, figures, under: [standingPriceLine(price)] } : { name, figures }
+    const dollars = standingDollars(n, columns, row.key !== "agent")
+    return { name, figures: [...figures, ...(dollars.cells ?? [])], ...(dollars.under ? { under: [dollars.under] } : {}) }
   }
   const label = (n: StandingName) => standingLabel(row.key, n.label, hidden)
   let items: ChildRow[]
@@ -405,14 +411,14 @@ function StandingSection(props: { p: () => Palette; s: Standing | null; hidden: 
     if (!s) return []
     const mark = s.estimated ? " ≈" : ""
     return s.rows.map((row) => {
-      const price = standingPrice(row)
+      const dollars = standingDollars(row, columns)
       return {
         name: row.count !== undefined ? `${row.name} (${row.count})` : row.name,
         // The color is looked up by `row.name` ("Tools"), not "Tools (13)": the same key as its segment in the StackedBar.
         colorKey: row.name,
-        figures: [`${fmt(row.perRequest)}${mark}`, `${fmt(row.inPeriod)}${mark}`, pct(row.part), ...(columns ? (price ?? ["", ""]) : [])],
+        figures: [`${fmt(row.perRequest)}${mark}`, `${fmt(row.inPeriod)}${mark}`, pct(row.part), ...(dollars.cells ?? [])],
         part: row.part,
-        ...(price && !columns ? { under: [standingPriceLine(price)] } : {}),
+        ...(dollars.under ? { under: [dollars.under] } : {}),
         children: standingChildren(s, row, hidden, mark, columns, row.key === "instructions" ? standingCut(s, props.target) : undefined),
       }
     })
