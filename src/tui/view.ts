@@ -201,7 +201,7 @@ export function priceRoom(rows: readonly { cost?: number }[], gap: number): numb
 /** What carries a price per request: the band, a row or an item of it. */
 type Priced = { cached?: number; uncached?: number }
 
-/** The dollars of one request as two cells, of the band, a row or an item; none when a sample that carries it has no price. */
+/** The dollars of one request as two cells, of the band, a row or an item; none when the band has no price: its model has none, or the prices are off. */
 export function standingPrice(n: Priced): [string, string] | undefined {
   return n.cached === undefined || n.uncached === undefined ? undefined : [fmtUsdFine(n.cached), fmtUsdFine(n.uncached)]
 }

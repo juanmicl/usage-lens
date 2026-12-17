@@ -327,7 +327,7 @@ const STANDING_TABLE = 1
 const STANDING_HIDDEN = 2
 const STANDING_COLUMNS = 4
 
-/** The line of the band in segments: the tokens of today, then what a request costs at both prices, which only a band where every sample has a price carries. A segment never parts from its words where the line wraps. */
+/** The line of the band in segments: the tokens of today, then what a request costs at both prices, which only a band whose model has a price carries. A segment never parts from its words where the line wraps. */
 const standingHero = (s: Standing): Part[][] => {
   const mark = s.estimated ? " ≈" : ""
   const tokens: Part[] = [
@@ -646,11 +646,11 @@ export function UsagePage(props: { context: TuiContext; back: () => void; sessio
     // Outside a session the band is not drawn: the page asks OpenCode nothing for it.
     if (!standingMeasured(value)) return
     const samples = standingSamples(value.byAgent)
-    if (samples.length === 0) { setStanding(standingOf([], [], value.totals.steps)); return }
+    if (samples.length === 0) { setStanding(standingOf([], [], value.totals.steps, [], value.standing)); return }
     Promise.all([lens.standing(samples), lens.skills()]).then(
-      ([usages, skills]) => { if (n === request) setStanding(standingOf(samples, usages, value.totals.steps, skills)) },
+      ([usages, skills]) => { if (n === request) setStanding(standingOf(samples, usages, value.totals.steps, skills, value.standing)) },
       // No measure at all: the band says it is not available, not a wait that never ends.
-      () => { if (n === request) setStanding(standingOf(samples, [], value.totals.steps)) },
+      () => { if (n === request) setStanding(standingOf(samples, [], value.totals.steps, [], value.standing)) },
     )
   }
   // A new period or scope clears the page first: no old numbers under a new label.
