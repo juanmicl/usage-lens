@@ -350,7 +350,7 @@ describe("compute: the cost at list price", () => {
     const tiered = priceIndex([{ provider: "prov", id: "glm-5.4", modelId: "glm-5.4", costs: [{ input: 9, output: 9, cacheRead: 0.9, cacheWrite: 9, tierSize: 200_000 }, { input: 1, output: 2, cacheRead: 0.1, cacheWrite: 1 }] }])
     expect(compute({ ...fixtureRows(), steps: [step("ses_r1", 1, "orchestrator", 250_000, 10, M.main)] }, "7d", NOW, { sources: false, prices: tiered }).byAgent[0].samplePrice).toEqual({ model: "glm-5.4#max", input: 1, cacheRead: 0.1 })
     // A model whose costs are all tiers: the tier of the smallest size.
-    const tiersOnly = priceIndex([{ provider: "prov", id: "glm-5.4", modelId: "glm-5.4", costs: [{ input: 9, output: 9, cacheRead: 0.9, cacheWrite: 9, tierSize: 200_000 }, { input: 3, output: 3, cacheRead: 0.3, cacheWrite: 3, tierSize: 1_000 }] }])
+    const tiersOnly = priceIndex([{ provider: "prov", id: "glm-5.4", modelId: "glm-5.4", costs: [{ input: 3, output: 3, cacheRead: 0.3, cacheWrite: 3, tierSize: 1_000 }, { input: 9, output: 9, cacheRead: 0.9, cacheWrite: 9, tierSize: 200_000 }] }])
     expect(compute({ ...fixtureRows(), steps: [step("ses_r1", 1, "orchestrator", 1000, 10, M.main)] }, "7d", NOW, { sources: false, prices: tiersOnly }).byAgent[0].samplePrice).toEqual({ model: "glm-5.4#max", input: 3, cacheRead: 0.3 })
   })
 })

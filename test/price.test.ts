@@ -60,8 +60,8 @@ describe("costAt", () => {
 describe("baseCost", () => {
   it("takes the cost without a tier, else the tier of the smallest size, whatever a tier of size 0", () => {
     const flat = cost(1, 2, 0.1, 1)
-    expect(baseCost([cost(9, 9, 0.9, 9, 1), flat])).toBe(flat)
-    expect(baseCost([cost(9, 9, 0.9, 9, 200_000), cost(3, 3, 0.3, 3, 1_000)])).toEqual(cost(3, 3, 0.3, 3, 1_000))
+    expect(baseCost([cost(9, 9, 0.9, 9, 0), flat])).toBe(flat)
+    expect(baseCost([cost(3, 3, 0.3, 3, 1_000), cost(9, 9, 0.9, 9, 200_000)])).toEqual(cost(3, 3, 0.3, 3, 1_000))
     expect(baseCost([])).toBeUndefined()
   })
 })
