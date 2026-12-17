@@ -191,6 +191,28 @@ describe("the band at the cached and the uncached price", () => {
     const row = (key: string, steps: number): Share => ({ key, sessions: 1, steps, tokens: { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 }, share: 0, sample: `ses_${key}`, samplePrice: { model: "m", input: 1, cacheRead: 0.1 } })
     expect(standingSamples([row("a", 3)])[0].price).toEqual({ model: "m", input: 1, cacheRead: 0.1 })
   })
+  it("prices the cut at the samples that carry the file, whoever else was measured", () => {
+    const carrier = { ...A, steps: 3_000, price: price("glm-5.4#max", 1, 0.1) }
+    const other = { agent: "build", sessionId: "ses_b", steps: 1_000 }
+    const heavy = usage("estimated", [part("/home/u/code/alpha/AGENTS.md", "core/instructions", 24_000)])
+    const thin = usage("live", [part("Agent prompt: build", "agent/build", 50)])
+    expect(standingCut(standingOf([carrier, other], [heavy, thin], 4_000), 10_000)).toBe("at 10k: about 42M tokens less carried in the period, $4.20 at the cached price")
+  })
+  it("names each model once in the note, whoever shares it", () => {
+    expect(standingPriceNote(standingOf([A, { ...B, price: A.price }], [usageA, usageB], 4))).toBe("Priced at glm-5.4#max at list price.")
+  })
+  it("counts the steps of a sample once in an item, whatever the number of its parts of one label", () => {
+    const twice = usage("live", [part("/home/u/code/alpha/AGENTS.md", "core/instructions", 12_000), part("/home/u/code/alpha/AGENTS.md", "core/cwd-instructions", 12_000)])
+    const item = rowOf(standingOf([{ ...A, steps: 30 }], [twice], 30), "instructions").names[0]
+    expect(item.steps).toBe(30)
+    expect(item.tokens).toBe(720_000)
+  })
+  it("shows no dollars in an item of tools when its row shows none", () => {
+    const s = standingOf([A, { ...B, price: undefined }], [usageA, usage("live", [], [part("shell", "tool/shell", 100)])], 4)
+    expect(rowOf(s, "tools").cached).toBeUndefined()
+    expect(rowOf(s, "tools").names[0].cached).toBeUndefined()
+    expect(rowOf(s, "tools").names[0].tokens).toBe(300)             // the lead sample's, as today
+  })
 })
 
 describe("the split of the skills row", () => {
@@ -222,6 +244,20 @@ describe("the split of the skills row", () => {
     expect(row.names.map((n) => n.label)).toEqual(["aa", "bb"])
     expect(row.names[0].tokens).toBeCloseTo(row.names[1].tokens, 6)
     expect(row.count).toBe(2)
+  })
+  it("prices the split: the row like any row, each skill its share of the row", () => {
+    const priced: StandingSample = { agent: "build", sessionId: "ses_b", steps: 1, price: { model: "m", input: 1, cacheRead: 0.1 } }
+    const skills = [skill("alpha", "Alpha", "a".repeat(100)), skill("beta", "Beta", "b".repeat(200))]
+    const s = standingOf([priced], [usage(400)], 1, skills)
+    const row = s.rows.find((r) => r.key === "skills")!
+    // weights 195, 293 + 433 of preamble = 921 chars; 400 tokens over the one step at 0.1 and 1 per million
+    expect(s.cached).toBeCloseTo(40e-6, 12)
+    expect(row.cached).toBeCloseTo(40e-6, 12)
+    expect(row.uncached).toBeCloseTo(400e-6, 12)
+    const beta = row.names.find((n) => n.label === "beta")!
+    expect(beta.steps).toBe(1)
+    expect(beta.cached).toBeCloseTo(40e-6 * (293 / 921), 12)
+    expect(beta.uncached).toBeCloseTo(400e-6 * (293 / 921), 12)
   })
   it("counts only the skills OpenCode advertises: with a description, and not autoinvoke false", () => {
     const off = { id: "off", name: "O", description: "real words", autoinvoke: false }
