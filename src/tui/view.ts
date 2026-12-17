@@ -175,8 +175,8 @@ export function priceCells(rows: readonly { cost?: number }[]): string[] | undef
   return rows.map((row) => (row.cost === undefined ? "" : fmtUsd(row.cost)))
 }
 
-// It says "list $", and not "list price": the mark of the design sits in the heading of the column, once per table, and six cells cost no width while the cells of dollars are six characters or more, the column being as wide as the widest of its heading and its cells.
-export const PRICE_HEAD = "list $"
+// It says "$": the owner wants the heading minimal, and the mark "at list price" stays in the line of the header. The rule of the design for the width holds by itself: the column is as wide as the widest of its heading and its cells.
+export const PRICE_HEAD = "$"
 
 /** The cells the column of price of a table takes in the column of the page: none when the table carries no column, else the gap before it and its width. */
 export function priceRoom(rows: readonly { cost?: number }[], gap: number): number {

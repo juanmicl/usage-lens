@@ -57,7 +57,7 @@ written in `docs/checklist.md`.
 The page also says what the tokens cost. The header carries a line with
 what the period cost at list price. The tables by agent and by model,
 the five largest conversations and "What entered the context" carry what
-each row costs at list price, in a column headed `list $`, drawn when
+each row costs at list price, in a column headed `$`, drawn when
 one of their rows has a cost; a row without a price leaves its cell
 there empty, not `$0.00`. In "What entered the context", the dollars are
 the cost of the re-reads of the source. The advice about re-reads, in
