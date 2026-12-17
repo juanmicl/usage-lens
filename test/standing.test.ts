@@ -173,6 +173,13 @@ describe("the band at the cached and the uncached price", () => {
     }
     expect(standingOf([A], [usageA], 3, [], { target: 10_000, model: "old#max" }).model).toBe("old#max")
   })
+  it("counts the steps of a sample once in an item, whatever the number of its parts of one label", () => {
+    const twice = usage("live", [part("/home/u/code/alpha/AGENTS.md", "core/instructions", 12_000), part("/home/u/code/alpha/AGENTS.md", "core/cwd-instructions", 12_000)])
+    const item = rowOf(standingOf([{ ...A, steps: 30 }], [twice], 30, [], glm), "instructions").names[0]
+    expect(item.steps).toBe(30)
+    expect(item.tokens).toBe(720_000)                        // 12 000 x 30 x 2: a file sent twice carries both
+    expect(item.cached).toBeCloseTo(2.4e-3, 12)               // 24 000 a request at 0.1 a million
+  })
   it("names the model that priced the band, and says when it has no price", () => {
     expect(standingPriceNote(standingOf([A, B], [usageA, usageB], 4, [], glm))).toBe("Priced at glm-5.4#max at list price.")
     expect(standingPriceNote(standingOf([A, B], [usageA, usageB], 4, [], { target: 10_000, model: "old#max" }))).toBe("old#max has no price.")
