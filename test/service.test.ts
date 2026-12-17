@@ -151,3 +151,7 @@ it("has no price to give without a catalog", async () => {
   const r = await createService({ env: env(), clock: () => 0, now: () => NOW }).report("7d")
   expect(r.totals.cost).toEqual({ unavailable: true })
 })
+it("carries the target of the standing band from its dependency, 10 000 by default", async () => {
+  expect((await createService({ env: env(), clock: () => 0, now: () => NOW }).report("7d")).standing.target).toBe(10_000)
+  expect((await createService({ env: env(), clock: () => 0, now: () => NOW, standingTarget: 5_000 }).report("7d")).standing.target).toBe(5_000)
+})

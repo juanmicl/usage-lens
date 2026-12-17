@@ -75,6 +75,9 @@ export type ListCost = { usd: number; unpriced: number } | { unavailable: true }
 
 export type ErrorCode = "db_not_found" | "db_schema_changed" | "too_slow"
 
+// The default of the setting `standing.target` (spec 8): the tokens to which the heaviest file of instructions is cut in the band.
+export const STANDING_TARGET = 10_000
+
 export type Report = {
   period: ReportPeriod
   from: number // milliseconds, inclusive
@@ -97,6 +100,7 @@ export type Report = {
   }[] // the five largest
   sources: SourceRow[] | { truncated: true }
   fixedCost: { agent: string; median: number; samples: number }[]
+  standing: { target: number } // the tokens to which the heaviest file of instructions is cut in the band: the setting, 10 000 by default
   recommendations: Recommendation[]
 }
 

@@ -113,6 +113,20 @@ it("carries prices false from the options of the plugin", async () => {
     expect(r.totals).not.toHaveProperty("cost")
   } finally { if (prev === undefined) delete process.env.OPENCODE_DB; else process.env.OPENCODE_DB = prev }
 })
+it("reads the target of the standing band from the options of the plugin; anything but a number above zero is 10 000", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "usage-lens-")); dirs.push(dir)
+  const path = join(dir, "opencode.db"); createFixtureDb(path)
+  const prev = process.env.OPENCODE_DB
+  process.env.OPENCODE_DB = path
+  try {
+    for (const [options, target] of [[undefined, 10_000], [{}, 10_000], [{ standing: { target: 5_000 } }, 5_000], [{ standing: { target: -1 } }, 10_000], [{ standing: { target: "5k" } }, 10_000]] as const) {
+      const mine: typeof handlers = {}
+      await entry.setup({ rpc: { register: async (_d: unknown, h: typeof mine) => Object.assign(mine, h) }, options } as never)
+      const r = (await mine.report({ period: "7d" }, context)) as { standing: { target: number } }
+      expect([options, r.standing.target]).toEqual([options, target])
+    }
+  } finally { if (prev === undefined) delete process.env.OPENCODE_DB; else process.env.OPENCODE_DB = prev }
+})
 it("says the price list did not answer without a model domain", async () => {
   const dir = mkdtempSync(join(tmpdir(), "usage-lens-")); dirs.push(dir)
   const path = join(dir, "opencode.db"); createFixtureDb(path)

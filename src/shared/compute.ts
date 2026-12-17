@@ -1,6 +1,6 @@
 // The computation: loaded rows in, report out (spec 5, Computation). Pure: no I/O and
 // no clock, the caller passes `now`. Steps arrive already filtered by time.
-import { PERIOD_MS, type ListCost, type Report, type ReportPeriod, type ReportSession, type SamplePrice, type Share, type SourceRow, type Tokens, type Totals } from "./contract"
+import { PERIOD_MS, STANDING_TARGET, type ListCost, type Report, type ReportPeriod, type ReportSession, type SamplePrice, type Share, type SourceRow, type Tokens, type Totals } from "./contract"
 import { recommend, type RecommendStats } from "./recommend"
 import { baseCost, costAt, priceOf, type PriceLookup } from "./price"
 
@@ -324,7 +324,7 @@ function conversationStatsOf(rows: Rows, roots: Map<string, string>, stepSession
   return [...acc.values()].map((a) => ({ tokens: a.tokens, spanMs: a.first === Infinity || a.last === -Infinity ? 0 : a.last - a.first }))
 }
 
-export function compute(rows: Rows, period: ReportPeriod, now: number, options: { sources: boolean; session?: ReportSession; prices?: PriceLookup }): Report {
+export function compute(rows: Rows, period: ReportPeriod, now: number, options: { sources: boolean; session?: ReportSession; prices?: PriceLookup; standingTarget?: number }): Report {
   // "all" has no lower bound of its own: the report spans from the earliest
   // time it holds, or starts at now when the rows are empty of times, and
   // the fixed cost takes every session with a creation time.
@@ -406,6 +406,7 @@ export function compute(rows: Rows, period: ReportPeriod, now: number, options: 
     conversations: conversationsOf(rows, roots, stepSessions, periodTokens, priced?.usd),
     sources: options.sources && !bounded ? { truncated: true } : sources,
     fixedCost,
+    standing: { target: options.standingTarget ?? STANDING_TARGET },
     recommendations,
     ...(options.session ? { session: options.session } : {}),
   }

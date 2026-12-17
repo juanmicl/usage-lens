@@ -36,6 +36,10 @@ describe("compute: totals and shares", () => {
     rows.steps = [step("ses_b", 1, "x", 10, 0, M.main), step("ses_b", 2, "x", 10, 0, M.main), step("ses_a", 3, "x", 10, 0, M.main), step("ses_a", 4, "x", 10, 0, M.main)]
     expect(compute(rows, "7d", NOW, { sources: false }).byAgent[0].sample).toBe("ses_a")
   })
+  it("carries the target of the cut in the report, 10 000 unless told otherwise", () => {
+    expect(r.standing).toEqual({ target: 10_000 })
+    expect(compute(fixtureRows(), "7d", NOW, { sources: false, standingTarget: 5_000 }).standing).toEqual({ target: 5_000 })
+  })
 })
 describe("compute: conversations and fixed cost", () => {
   const r = compute(fixtureRows(), "7d", NOW, { sources: false })
