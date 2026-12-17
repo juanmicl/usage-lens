@@ -71,9 +71,8 @@ model under the provider whose id is the longest that heads the id of
 the provider of the step at a hyphen and sells it by the token
 (`zai-coding-plan` takes the price of `zai`). The maker is read from every
 provider of the catalog of OpenCode, active or not: `zai` does not need to
-be configured. A price of zero is not
-read as a price. It is the price
-of today: one that changed during the period is not rebuilt. A model
+be configured. A price of zero is not read as a price. It is the price of
+today: one that changed during the period is not rebuilt. A model
 that nobody sells by the token, neither under the provider of the step
 nor under its maker, has no price: its tokens are counted apart, and the
 line of the header says which part of the tokens has none; when no model
@@ -99,8 +98,8 @@ It reads the database of OpenCode read-only. It sends nothing to the
 model and writes nothing into the conversation. For the cost, the server
 part asks OpenCode for the catalog of its models and, for the price of
 the maker, reads the providers that are not configured, changing nothing
-in them; the plugin reads no
-file of configuration and bundles no price list. For what every request
+in them; the plugin reads no file of configuration and bundles no price
+list. For what every request
 carries, the page also asks OpenCode for its own measurement of the
 context of one session per agent (without the text of that context) and
 for the list of skills. That answer carries the content and the path of
