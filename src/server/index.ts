@@ -46,7 +46,7 @@ export default {
   async setup(ctx: Plugin.Context) {
     // A service per setup: the catalog comes from the model domain of the
     // location the plugin is loaded for, and the options of the plugin
-    // turn the prices off.
+    // turn the prices off and set the target of the cut.
     // `ctx.model.list` answers only the available providers: the maker of a
     // subscription's model can be a provider that is neither configured nor
     // connected. The domain provider lists every definition, active or not,
