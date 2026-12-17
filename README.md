@@ -60,10 +60,9 @@ into the items of each row (the share of a skill is an estimate from the
 size of its entry in the catalog, marked the same way). The section also
 says what carrying its tokens costs at list price: at the cached price,
 which is what applies from the second step on, and at the uncached one,
-which is the ceiling. Its note names the models that priced the agents
-measured, and the agents that have no price. Unless every agent measured
-has a price, the line of the section and each row such an agent carries
-keep their tokens and show no dollars. When the heaviest file of
+which is the ceiling. The model that prices it is the one the session
+used the most, and its note names it. When that model has no price, the
+section keeps its tokens and shows no dollars. When the heaviest file of
 instructions weighs more than the target and has a price, a line under
 it says what cutting it to the target would save in the period. On all
 sessions the section is not drawn. With the prices on, the default, the
