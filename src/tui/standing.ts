@@ -142,8 +142,7 @@ export function standingOf(samples: readonly StandingSample[], usages: readonly 
       addCarried(ensure(rowsCarried, key, carried), weighted, steps, sample.price, firstRow)
       // The names of `tools` come from elsewhere, the tools of the lead sample; those of `skills` come from the split by the catalog (`skillSplit`).
       if (key !== "tools" && key !== "skills") {
-        let seen = labelsSeen.get(key)
-        if (seen === undefined) labelsSeen.set(key, seen = new Set())
+        const seen = ensure(labelsSeen, key, () => new Set())
         const firstLabel = !seen.has(p.label)
         if (firstLabel) seen.add(p.label)
         addCarried(ensure(ensure(labelsCarried, key, () => new Map()), p.label, carried), weighted, steps, sample.price, firstLabel)
@@ -258,7 +257,7 @@ export function standingCut(s: Standing, target: number): string | undefined {
   const perRequest = item.steps > 0 ? item.tokens / item.steps : 0
   if (perRequest <= target) return undefined
   const less = (perRequest - target) * item.steps
-  // `item.cached` is averaged over the band's steps: the carriers' steps bring it back to their price per token.
+  // `item.cached` is averaged over the steps the band covers: undo that average and divide by the tokens the carriers hold in the period, for their price per token.
   const dollars = less * (item.cached * s.coveredSteps / item.tokens)
   return `at ${fmt(target)}: ${s.estimated ? "about " : ""}${fmt(less)} tokens less carried in the period, ${fmtUsd(dollars)} at the cached price`
 }
