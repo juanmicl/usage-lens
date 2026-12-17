@@ -13,7 +13,7 @@ import { PERIODS, SESSION_PERIODS, type ListCost, type Recommendation, type Repo
 import { fmt, pct } from "../shared/format"
 import { createLens, errorCode } from "./client"
 import { standingCut, standingLabel, standingMeasured, standingNote, standingOf, standingPriceNote, standingSamples, standingSkillsNote, STANDING_ROW_NAMES, type Standing, type StandingName, type StandingRow } from "./standing"
-import { barText, clauses, colorIndex, costNote, costParts, cutEnd, errorText, formatRange, helpGroups, huePlaces, layoutFor, nextPeriod, priceCells, PRICE_HEAD, priceRoom, shadeOf, stackedWidths, standingColumns, standingDollars, standingPrice, visibleProject, visibleTitle, type HelpGroup, type Layout } from "./view"
+import { barText, clauses, colorIndex, costNote, costParts, cutEnd, errorText, formatRange, helpGroups, huePlaces, layoutFor, nextPeriod, priceCells, PRICE_HEAD, priceRoom, reportPriced, shadeOf, stackedWidths, standingColumns, standingDollars, standingPrice, visibleProject, visibleTitle, type HelpGroup, type Layout } from "./view"
 
 type TuiContext = Plugin.Context
 type Theme = TuiContext["theme"]
@@ -429,7 +429,7 @@ function StandingSection(props: { p: () => Palette; s: Standing | null; hidden: 
             <Segments p={props.p} segments={standingHero(props.s)} />
             <Line p={props.p} wrap parts={[[standingNote(props.s), "muted"]]} />
             {/* With the prices off, or the catalog silent, the header says it: the band is the band of today. */}
-            <Show when={props.cost !== undefined && "usd" in props.cost ? standingPriceNote(props.s) : undefined} keyed>
+            <Show when={reportPriced(props.cost) ? standingPriceNote(props.s) : undefined} keyed>
               {(note: string) => <Segments p={props.p} segments={mutedClauses(note)} />}
             </Show>
           </box>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { barText, clauses, colorIndex, costNote, costParts, cutEnd, errorText, formatRange, helpGroups, huePlaces, layoutFor, nextPeriod, PRICE_HEAD, priceCells, priceRoom, shadeOf, stackedWidths, standingColumns, standingDollars, standingPrice, STANDING_NAME_ROOM, visibleFile, visibleProject, visibleTitle, type HelpGroup } from "../src/tui/view"
+import { barText, clauses, colorIndex, costNote, costParts, cutEnd, errorText, formatRange, helpGroups, huePlaces, layoutFor, nextPeriod, PRICE_HEAD, priceCells, priceRoom, reportPriced, shadeOf, stackedWidths, standingColumns, standingDollars, standingPrice, STANDING_NAME_ROOM, visibleFile, visibleProject, visibleTitle, type HelpGroup } from "../src/tui/view"
 import { SESSION_PERIODS } from "../src/shared/contract"
 import { STANDING_ROW_NAMES, type Standing } from "../src/tui/standing"
 describe("view", () => {
@@ -273,6 +273,14 @@ describe("costParts", () => {
     expect(costParts("<$0.01 at list price")).toEqual([["<$0.01", "base"], [" at list price", "muted"]])
     expect(costParts("Cost at list price: no model of this period has a price.")).toEqual([["Cost at list price: no model of this period has a price.", "muted"]])
     expect(costParts("Cost at list price: the catalog of models did not answer.")).toEqual([["Cost at list price: the catalog of models did not answer.", "muted"]])
+  })
+})
+
+describe("reportPriced", () => {
+  it("is true only when the report priced something: the prices on and the catalog answered", () => {
+    expect(reportPriced(undefined)).toBe(false)             // the prices off
+    expect(reportPriced({ unavailable: true })).toBe(false)  // the catalog silent
+    expect(reportPriced({ usd: 0, unpriced: 27_140 })).toBe(true)
   })
 })
 
