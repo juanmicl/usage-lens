@@ -29,6 +29,9 @@ export type Tokens = {
   cacheWrite: number
 }
 
+/** The price of a sample: a model as the page names it, and its cost per million tokens at the base rate. */
+export type SamplePrice = { model: string; input: number; cacheRead: number }
+
 export type Share = {
   key: string
   sessions: number
@@ -37,6 +40,7 @@ export type Share = {
   share: number // share of all tokens
   cost?: number // what the tokens of the row cost at list price; absent when no step of the row has a price
   sample: string // the session of the key with the most steps; the smallest id between equals
+  samplePrice?: SamplePrice // the rows by agent only: the price of the model the sample session used the most; absent when it has no price or the prices are off
 }
 
 export type Rule =

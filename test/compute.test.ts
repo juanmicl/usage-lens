@@ -312,4 +312,20 @@ describe("compute: the cost at list price", () => {
     expect(r.byModel.every((row) => row.cost === undefined)).toBe(true)
     expect((r.sources as SourceRow[]).every((row) => row.cost === undefined)).toBe(true)
   })
+  it("prices the sample of an agent at the model its sample session used the most, at the base rate", () => {
+    const r = compute(fixtureRows(), "7d", NOW, { sources: false, prices })
+    expect(r.byAgent.map((a) => [a.key, a.samplePrice])).toEqual([
+      ["orchestrator", { model: "glm-5.4#max", input: 1, cacheRead: 0.1 }],
+      ["old-agent", undefined],
+      ["fixer", { model: "glm-5.3-flash", input: 0.5, cacheRead: 0.05 }],
+    ])
+    expect(compute(fixtureRows(), "7d", NOW, { sources: false }).byAgent.every((a) => a.samplePrice === undefined)).toBe(true)
+    const tiered = priceIndex([{ provider: "prov", id: "glm-5.4", modelId: "glm-5.4", costs: [{ input: 9, output: 9, cacheRead: 0.9, cacheWrite: 9, tierSize: 200_000 }, { input: 1, output: 2, cacheRead: 0.1, cacheWrite: 1 }] }])
+    expect(compute(fixtureRows(), "7d", NOW, { sources: false, prices: tiered }).byAgent[0].samplePrice).toEqual({ model: "glm-5.4#max", input: 1, cacheRead: 0.1 })   // the cost without a tier, whatever the context of the steps
+  })
+  it("breaks the tie of two models of one sample session by the tokens", () => {
+    const rows = fixtureRows()
+    rows.steps = [step("ses_r1", 1, "orchestrator", 1000, 100, M.main), step("ses_r1", 2, "orchestrator", 5000, 100, M.flash)]
+    expect(compute(rows, "7d", NOW, { sources: false, prices }).byAgent[0].samplePrice).toEqual({ model: "glm-5.3-flash", input: 0.5, cacheRead: 0.05 })
+  })
 })
