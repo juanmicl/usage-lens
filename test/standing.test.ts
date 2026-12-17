@@ -194,6 +194,9 @@ describe("the band at the cached and the uncached price", () => {
     expect(at({ target: 10_000, model: "glm-5.4#max", price: price(1, 0.01) })).toBe("at 10k: about 42M tokens less carried in the period, $0.42 at the cached price")
     expect(standingCut(standingOf([big], [{ ...heavy, prompt: { ...heavy.prompt, source: "live" } }], 3_000, [], { target: 10_000, model: "m", price: price(1, 0.01) }), 10_000)).toBe("at 10k: 42M tokens less carried in the period, $0.42 at the cached price")
     expect(at({ target: 10_000, model: "old#max" })).toBeUndefined()
+    // The steps of the carriers only: another agent measured, who does not carry the file, does not count.
+    const thin = usage("live", [part("Agent prompt: build", "agent/build", 50)])
+    expect(standingCut(standingOf([big, { ...B, steps: 1_000 }], [heavy, thin], 4_000, [], { target: 10_000, model: "glm-5.4#max", price: price(1, 0.01) }), 10_000)).toBe("at 10k: about 42M tokens less carried in the period, $0.42 at the cached price")
     expect(standingCut(standingOf([A], [usageA], 3, [], glm), 10_000)).toBeUndefined()                 // 200 tokens: under the target
   })
 })

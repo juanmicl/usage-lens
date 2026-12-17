@@ -315,6 +315,7 @@ describe("compute: the cost at list price", () => {
     expect(r.byAgent.every((row) => row.cost === undefined)).toBe(true)
     expect(r.byModel.every((row) => row.cost === undefined)).toBe(true)
     expect((r.sources as SourceRow[]).every((row) => row.cost === undefined)).toBe(true)
+    expect(r.standing).toEqual({ target: 10_000, model: "glm-5.4#max" })   // the band has no price either
   })
   it("names the model the steps used the most, and its base rate; nothing without a price or with the prices off", () => {
     expect(compute(fixtureRows(), "7d", NOW, { sources: false, prices }).standing).toEqual({ target: 10_000, model: "glm-5.4#max", price: { input: 1, cacheRead: 0.1 } })
