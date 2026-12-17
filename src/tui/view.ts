@@ -169,6 +169,12 @@ export function costNote(cost: ListCost | undefined, tokens: number): string {
   return `${fmtUsd(cost.usd)} at list price${unpriced}`
 }
 
+/** The line of the cost in the header as parts: a figure leads it in the base color and the rest is muted; a sentence (no model has a price, the catalog did not answer) stays muted whole. */
+export function costParts(note: string): [text: string, tone: "base" | "muted"][] {
+  const cut = note.indexOf(" ")
+  return cut > 0 && /^[$<]/.test(note) ? [[note.slice(0, cut), "base"], [note.slice(cut), "muted"]] : [[note, "muted"]]
+}
+
 /** The cells of the column of price of a table, one by row: none when no row carries a cost (the page of today: no column, no empty cell); else the dollars of each row at list price, an empty cell for a row without one. A cost of 0 is a price. */
 export function priceCells(rows: readonly { cost?: number }[]): string[] | undefined {
   if (!rows.some((row) => row.cost !== undefined)) return undefined

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { barText, colorIndex, costNote, cutEnd, errorText, formatRange, helpGroups, huePlaces, layoutFor, nextPeriod, PRICE_HEAD, priceCells, priceRoom, shadeOf, stackedWidths, visibleFile, visibleProject, visibleTitle, type HelpGroup } from "../src/tui/view"
+import { barText, colorIndex, costNote, costParts, cutEnd, errorText, formatRange, helpGroups, huePlaces, layoutFor, nextPeriod, PRICE_HEAD, priceCells, priceRoom, shadeOf, stackedWidths, visibleFile, visibleProject, visibleTitle, type HelpGroup } from "../src/tui/view"
 import { SESSION_PERIODS } from "../src/shared/contract"
 import { STANDING_ROW_NAMES } from "../src/tui/standing"
 describe("view", () => {
@@ -264,5 +264,14 @@ describe("priceCells", () => {
   })
   it("marks the column as list price in its heading", () => {
     expect(PRICE_HEAD).toBe("$")
+  })
+})
+
+describe("costParts", () => {
+  it("gives the figure the base color and the rest the muted one; a sentence stays muted whole", () => {
+    expect(costParts("$12.40 at list price · no price for 2 % of the tokens")).toEqual([["$12.40", "base"], [" at list price · no price for 2 % of the tokens", "muted"]])
+    expect(costParts("<$0.01 at list price")).toEqual([["<$0.01", "base"], [" at list price", "muted"]])
+    expect(costParts("Cost at list price: no model of this period has a price.")).toEqual([["Cost at list price: no model of this period has a price.", "muted"]])
+    expect(costParts("Cost at list price: the catalog of models did not answer.")).toEqual([["Cost at list price: the catalog of models did not answer.", "muted"]])
   })
 })

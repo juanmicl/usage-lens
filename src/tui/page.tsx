@@ -12,7 +12,7 @@ import { PERIODS, SESSION_PERIODS, type Recommendation, type Report, type Report
 import { fmt, pct } from "../shared/format"
 import { createLens, errorCode } from "./client"
 import { standingLabel, standingNote, standingOf, standingSamples, standingSkillsNote, STANDING_ROW_NAMES, type Standing, type StandingRow } from "./standing"
-import { barText, colorIndex, costNote, cutEnd, errorText, formatRange, helpGroups, huePlaces, layoutFor, nextPeriod, priceCells, PRICE_HEAD, priceRoom, shadeOf, stackedWidths, visibleProject, visibleTitle, type HelpGroup, type Layout } from "./view"
+import { barText, colorIndex, costNote, costParts, cutEnd, errorText, formatRange, helpGroups, huePlaces, layoutFor, nextPeriod, priceCells, PRICE_HEAD, priceRoom, shadeOf, stackedWidths, visibleProject, visibleTitle, type HelpGroup, type Layout } from "./view"
 
 type TuiContext = Plugin.Context
 type Theme = TuiContext["theme"]
@@ -541,7 +541,7 @@ function Report(props: { p: () => Palette; r: Report; standing: Standing | null;
         <Line p={props.p} parts={notes(props.r, props.loading, props.hidden)} />
         <Line p={props.p} parts={totals(props.r.totals, inSession)} />
         <Line p={props.p} parts={cache(props.r.totals)} />
-        {note ? <Line p={props.p} wrap parts={[[note, "muted"]]} /> : null}
+        {note ? <Line p={props.p} wrap parts={costParts(note)} /> : null}
       </box>
       <box height={1} />
       <Show when={layoutFor(props.width, extra)} keyed>
