@@ -61,16 +61,17 @@ size of its entry in the catalog, marked the same way). The section also
 says what carrying its tokens costs at list price: at the cached price,
 which is what applies from the second step on, and at the uncached one,
 which is the ceiling. Its note names the models that priced the agents
-measured, and those that have no price. Unless every agent measured has
-a price, the line of the section and each row such an agent carries keep
-their tokens and show no dollars. When the heaviest file of instructions
-weighs more than the target, a line under it says what cutting it to the
-target would save in the period. On all sessions the section is not
-drawn. With the prices on, the default, the split sits at 116 columns on
-the report the page was measured with (2026-12-16); with the prices off,
-or when the catalog of models did not answer, at 100. It moves with the
-widest cell of dollars. The split was rendered, and the bands of the
-bars and its movement are computed from the layout of the page.
+measured, and the agents that have no price. Unless every agent measured
+has a price, the line of the section and each row such an agent carries
+keep their tokens and show no dollars. When the heaviest file of
+instructions weighs more than the target and has a price, a line under
+it says what cutting it to the target would save in the period. On all
+sessions the section is not drawn. With the prices on, the default, the
+split sits at 116 columns on the report the page was measured with
+(2026-12-16); with the prices off, or when the catalog of models did not
+answer, at 100. It moves with the widest cell of dollars. The split was
+rendered, and the bands of the bars and its movement are computed from
+the layout of the page.
 
 The page also says what the tokens cost. The header carries a line with
 what the period cost at list price. The tables by agent and by model,
