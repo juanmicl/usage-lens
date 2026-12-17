@@ -48,10 +48,11 @@ export default {
     // registration of the plugin.
     const definitions: ProviderRecord[] = []
     let providers = false
+    let registering: Promise<unknown> | undefined
     if (typeof ctx.provider?.transform === "function") {
       providers = true
       try {
-        ctx.provider
+        registering = ctx.provider
           .transform((editor) => {
             try { definitions.splice(0, definitions.length, ...editor.list()) } catch { /* the definitions stay as they were: a plan then shows no price */ }
           })
@@ -64,7 +65,7 @@ export default {
           // A read of the providers applies the transforms: when none has
           // filled the definitions yet, one is made, and its failure is
           // ignored. Both waits sit inside the cap of the service.
-          if (definitions.length === 0 && typeof ctx.provider?.list === "function") {
+          if (providers && definitions.length === 0 && typeof ctx.provider?.list === "function") {
             try { await ctx.provider.list() } catch { /* the definitions stay empty: a plan then shows no price */ }
           }
           return (await ctx.model.list()).data
@@ -76,6 +77,8 @@ export default {
     const handlers: RpcHandlers<typeof rpcDefinition> = {
       report: async (input, context) => answer(context, () => service.report(periodOf(input), sessionIdOf(input))),
     }
+    // A setup that returns leaves the plugin whole: the transform is registered before the RPC is.
+    await registering
     await ctx.rpc.register(rpcDefinition, handlers)
   },
 }

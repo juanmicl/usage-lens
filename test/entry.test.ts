@@ -70,12 +70,14 @@ it("prices a subscription at its maker, read from every provider, active or not"
   const mine: typeof handlers = {}
   const plan = { providerID: "prov-plan", id: "glm-5.4", modelID: "glm-5.4", cost: [{ input: 0, output: 0, cache: { read: 0, write: 0 } }] }
   const maker = { id: "glm-5.4", modelID: "glm-5.4", cost: [{ input: 1, output: 2, cache: { read: 0.1, write: 1 } }] }
+  // As the host does: the transform only registers the callback, a read of the providers applies it.
+  let apply: ((e: unknown) => void) | undefined; let reads = 0
   const ctx = {
     rpc: { register: async (_d: unknown, h: typeof mine) => Object.assign(mine, h) },
     model: { list: async () => ({ data: [plan] }) },
     provider: {
-      transform: async (cb: (editor: unknown) => void) => { cb({ list: () => [{ provider: { id: "prov" }, models: new Map([["glm-5.4", maker]]) }] }); return { dispose: async () => {} } },
-      list: async () => [],
+      transform: async (cb: (e: unknown) => void) => { apply = cb; return { dispose: async () => {} } },
+      list: async () => { reads++; apply?.({ list: () => [{ provider: { id: "prov" }, models: new Map([["glm-5.4", maker]]) }] }); return [] },
     },
   }
   await entry.setup(ctx as never)
@@ -85,6 +87,9 @@ it("prices a subscription at its maker, read from every provider, active or not"
     const r = (await mine.report({ period: "7d" }, context)) as { totals: { cost: { usd: number; unpriced: number } } }
     expect(r.totals.cost.usd).toBeCloseTo(0.01473, 10)                 // the figure of the test above: the price of the maker
     expect(r.totals.cost.unpriced).toBe(12_520)
+    // The second report makes no new read: the definitions are filled.
+    await mine.report({ period: "7d" }, context)
+    expect(reads).toBe(1)
     // Without the domain of the providers, the plan shows no price.
     const bare: typeof handlers = {}
     await entry.setup({ rpc: { register: async (_d: unknown, h: typeof bare) => Object.assign(bare, h) }, model: { list: async () => ({ data: [plan] }) } } as never)
