@@ -32,6 +32,18 @@ plugin its `options` in the same key:
 
 With `prices` false the page shows no cost.
 
+The line of the cut under the heaviest file of instructions has a
+setting of its own, `standing.target`. Give the entry of the plugin its
+`standing` option:
+
+```jsonc
+{ "package": "opencode-usage-lens", "options": { "standing": { "target": 10000 } } }
+```
+
+The target is the tokens to which the heaviest file of instructions is
+cut in that line; absent, or anything but a number above zero, it is
+10 000.
+
 ## What it shows
 
 The header holds the total tokens, the steps, the conversations and the
@@ -46,7 +58,12 @@ conversation (the prompt of the agent, the files of instructions, the
 tools, the skills, the instructions of OpenCode itself), measured by
 OpenCode on one session per agent and broken down into the items of each
 row (the share of a skill is an estimate from the size of its entry in
-the catalog, marked the same way). On all sessions the section is not
+the catalog, marked the same way). The band also says what carrying a
+request costs at list price: at the cached price, which is what applies
+from the second step on, and at the uncached one, which is the ceiling.
+Its note says which model priced each agent measured. Under the
+heaviest file of instructions it says what cutting that file to a
+target would save in the session. On all sessions the section is not
 drawn. With the prices on, the default, the split sits at 116 columns on
 the report the page was measured with (2026-12-16); with the prices off,
 or when the catalog of models did not answer, at 100. It moves with the
