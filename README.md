@@ -56,25 +56,25 @@ written in `docs/checklist.md`.
 
 The page also says what the tokens cost. The header carries a line with
 what the period cost at list price. The tables by agent and by model,
-the five largest conversations and "What entered the context" carry
-what each row costs at list price, in a column headed `list $`, drawn
-when one of their rows has a cost; a row without a price leaves its
-cell there empty, not `$0.00`. In "What entered the context", the
-dollars are the cost of the re-reads of the source. The advice about
-re-reads, in "What to do", ends with the dollars it speaks of, at list
-price, when every source carries its price. The price is the one
-OpenCode resolves for the model under the provider of the step: the one
-set in the configuration of the user first, otherwise the one of
-models.dev. When that provider does not sell the model by the token, as
-a subscription does not, the price is the one of the maker: the same
-model under the provider whose id is the longest that heads the id of
-the provider of the step at a hyphen and sells it by the token
-(`zai-coding-plan` takes the price of `zai`). The maker is read from every
-provider of the catalog of OpenCode, active or not: `zai` does not need to
-be configured. A price of zero is not read as a price. It is the price of
-today: one that changed during the period is not rebuilt. A model
-that nobody sells by the token, neither under the provider of the step
-nor under its maker, has no price: its tokens are counted apart, and the
+the five largest conversations and "What entered the context" carry what
+each row costs at list price, in a column headed `list $`, drawn when
+one of their rows has a cost; a row without a price leaves its cell
+there empty, not `$0.00`. In "What entered the context", the dollars are
+the cost of the re-reads of the source. The advice about re-reads, in
+"What to do", ends with the dollars it speaks of, at list price, when
+every source carries its price. The price is the one OpenCode resolves
+for the model under the provider of the step: the one set in the
+configuration of the user first, otherwise the one of models.dev. When
+that provider does not sell the model by the token, as a subscription
+does not, the price is the one of the maker: the same model under the
+provider whose id is the longest that heads the id of the provider of
+the step at a hyphen and sells it by the token (`zai-coding-plan` takes
+the price of `zai`). The maker is read from every provider of the
+catalog of OpenCode, active or not: `zai` does not need to be
+configured. A price of zero is not read as a price. It is the price of
+today: one that changed during the period is not rebuilt. A model that
+nobody sells by the token, neither under the provider of the step nor
+under its maker, has no price: its tokens are counted apart, and the
 line of the header says which part of the tokens has none; when no model
 of the period has one, the line says that instead of a figure. When the
 catalog did not answer, it says so and no table carries the column. On a
@@ -99,18 +99,18 @@ model and writes nothing into the conversation. For the cost, the server
 part asks OpenCode for the catalog of its models and, for the price of
 the maker, reads the providers that are not configured, changing nothing
 in them; the plugin reads no file of configuration and bundles no price
-list. For what every request
-carries, the page also asks OpenCode for its own measurement of the
-context of one session per agent (without the text of that context) and
-for the list of skills. That answer carries the content and the path of
-every skill; the page keeps only their id, their name, their
-description and their `autoinvoke` flag. When the terminal and the
-server run on the same machine, as in the ordinary install, nothing
-leaves the machine; with a remote server the report travels to the
-terminal as the rest of the data of OpenCode does. The page shows the
-titles and the folder names of the five largest conversations and,
-under each file of instructions, its folder and its name; `h` hides
-them. Built for OpenCode 2.5.0; it ran on 2.5.1 on 2026-12-15.
+list. For what every request carries, the page also asks OpenCode for
+its own measurement of the context of one session per agent (without the
+text of that context) and for the list of skills. That answer carries
+the content and the path of every skill; the page keeps only their id,
+their name, their description and their `autoinvoke` flag. When the
+terminal and the server run on the same machine, as in the ordinary
+install, nothing leaves the machine; with a remote server the report
+travels to the terminal as the rest of the data of OpenCode does. The
+page shows the titles and the folder names of the five largest
+conversations and, under each file of instructions, its folder and its
+name; `h` hides them. Built for OpenCode 2.5.0; it ran on 2.5.1 on
+2026-12-15.
 
 ## Development
 
