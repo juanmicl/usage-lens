@@ -259,11 +259,11 @@ describe("priceCells", () => {
   })
   it("takes the room of its column from the table: nothing without a column, else the gap before it and the width of the widest of its cells and of its heading", () => {
     expect(priceRoom([{}, {}], 1)).toBe(0)
-    expect(priceRoom([{ cost: 0 }, {}], 1)).toBe(6)     // the cell of five, wider than the heading of one
+    expect(priceRoom([{ cost: 0 }, {}], 1)).toBe(6)     // the cell of five, as wide as the heading of five
     expect(priceRoom([{ cost: 12.4 }, { cost: 1234.5 }], 2)).toBe(11)
   })
-  it("marks the column as list price in its heading", () => {
-    expect(PRICE_HEAD).toBe("$")
+  it("heads the column of the dollars with price", () => {
+    expect(PRICE_HEAD).toBe("price")
   })
 })
 
