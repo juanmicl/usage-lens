@@ -328,4 +328,29 @@ describe("compute: the cost at list price", () => {
     rows.steps = [step("ses_r1", 1, "orchestrator", 1000, 100, M.main), step("ses_r1", 2, "orchestrator", 5000, 100, M.flash)]
     expect(compute(rows, "7d", NOW, { sources: false, prices }).byAgent[0].samplePrice).toEqual({ model: "glm-5.3-flash", input: 0.5, cacheRead: 0.05 })
   })
+  it("picks the model with the most steps of the sample session, then the most tokens, then the smaller key; one name under two providers is two models; and prices at the base rate whatever the context", () => {
+    const catalog = priceIndex([
+      { provider: "prov", id: "glm-5.4", modelId: "glm-5.4", costs: [{ input: 1, output: 2, cacheRead: 0.1, cacheWrite: 1 }] },
+      { provider: "prov", id: "glm-5.3-flash", modelId: "glm-5.3-flash", costs: [{ input: 0.5, output: 1, cacheRead: 0.05, cacheWrite: 0.5 }] },
+      { provider: "prov2", id: "glm-5.4", modelId: "glm-5.4", costs: [{ input: 7, output: 7, cacheRead: 0.7, cacheWrite: 7 }] },
+    ])
+    const pick = (steps: Rows["steps"]) => compute({ ...fixtureRows(), steps }, "7d", NOW, { sources: false, prices: catalog }).byAgent[0].samplePrice
+    const other = (sessionId: string, h: number, agent: string, model: string) => ({ ...step(sessionId, h, agent, 1000, 10, model), provider: "prov2" })
+    // Only the sample session counts: over all the sessions of the agent glm-5.4#max has the most steps, in the sample session glm-5.3-flash has.
+    expect(pick([step("ses_r1", 1, "orchestrator", 1000, 10, M.flash), step("ses_r1", 2, "orchestrator", 1000, 10, M.flash), step("ses_r1", 3, "orchestrator", 1000, 10, M.flash), step("ses_r1", 4, "orchestrator", 1000, 10, M.main),
+      step("ses_r2", 1, "orchestrator", 1000, 10, M.main), step("ses_r2", 2, "orchestrator", 1000, 10, M.main), step("ses_r2", 3, "orchestrator", 1000, 10, M.main)])).toEqual({ model: "glm-5.3-flash", input: 0.5, cacheRead: 0.05 })
+    // The most steps win over the most tokens, and over the model of the last step.
+    expect(pick([step("ses_r1", 1, "orchestrator", 1000, 10, M.main), step("ses_r1", 2, "orchestrator", 1000, 10, M.main), step("ses_r1", 3, "orchestrator", 9000, 90, M.flash)])).toEqual({ model: "glm-5.4#max", input: 1, cacheRead: 0.1 })
+    // A tie on steps and tokens: the smaller key, provider and model.
+    expect(pick([step("ses_r1", 1, "orchestrator", 1000, 10, M.main), step("ses_r1", 2, "orchestrator", 1000, 10, M.flash)])).toEqual({ model: "glm-5.3-flash", input: 0.5, cacheRead: 0.05 })
+    expect(pick([step("ses_r1", 1, "orchestrator", 1000, 10, M.main), other("ses_r1", 2, "orchestrator", M.main)])).toEqual({ model: "glm-5.4#max", input: 1, cacheRead: 0.1 })
+    // One name under two providers is two models: here prov2 has the most steps, at its own price.
+    expect(pick([step("ses_r1", 1, "orchestrator", 1000, 10, M.main), other("ses_r1", 2, "orchestrator", M.main), other("ses_r1", 3, "orchestrator", M.main)])).toEqual({ model: "glm-5.4#max", input: 7, cacheRead: 0.7 })
+    // The base rate whatever the context of the steps: a step above the tier still prices at the cost without a tier.
+    const tiered = priceIndex([{ provider: "prov", id: "glm-5.4", modelId: "glm-5.4", costs: [{ input: 9, output: 9, cacheRead: 0.9, cacheWrite: 9, tierSize: 200_000 }, { input: 1, output: 2, cacheRead: 0.1, cacheWrite: 1 }] }])
+    expect(compute({ ...fixtureRows(), steps: [step("ses_r1", 1, "orchestrator", 250_000, 10, M.main)] }, "7d", NOW, { sources: false, prices: tiered }).byAgent[0].samplePrice).toEqual({ model: "glm-5.4#max", input: 1, cacheRead: 0.1 })
+    // A model whose costs are all tiers: the tier of the smallest size.
+    const tiersOnly = priceIndex([{ provider: "prov", id: "glm-5.4", modelId: "glm-5.4", costs: [{ input: 9, output: 9, cacheRead: 0.9, cacheWrite: 9, tierSize: 200_000 }, { input: 3, output: 3, cacheRead: 0.3, cacheWrite: 3, tierSize: 1_000 }] }])
+    expect(compute({ ...fixtureRows(), steps: [step("ses_r1", 1, "orchestrator", 1000, 10, M.main)] }, "7d", NOW, { sources: false, prices: tiersOnly }).byAgent[0].samplePrice).toEqual({ model: "glm-5.4#max", input: 3, cacheRead: 0.3 })
+  })
 })
