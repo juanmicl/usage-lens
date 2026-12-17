@@ -179,6 +179,7 @@ describe("the band at the cached and the uncached price", () => {
     expect(item.steps).toBe(30)
     expect(item.tokens).toBe(720_000)                        // 12 000 x 30 x 2: a file sent twice carries both
     expect(item.cached).toBeCloseTo(2.4e-3, 12)               // 24 000 a request at 0.1 a million
+    expect(rowOf(standingOf([{ ...A, steps: 30 }], [twice], 30), "instructions").names[0].cached).toBeUndefined()   // the same without a price
   })
   it("names the model that priced the band, and says when it has no price", () => {
     expect(standingPriceNote(standingOf([A, B], [usageA, usageB], 4, [], glm))).toBe("Priced at glm-5.4#max at list price.")
