@@ -138,5 +138,6 @@ describe("priceIndex", () => {
     const zai = { provider: "zai", id: "glm-5.4", modelId: "glm-5.4", costs: [cost(1.4, 4.4, 0.26, 0)] }
     expect(priceIndex([plan], [zai])("zai-coding-plan", "glm-5.4#max")).toEqual([cost(1.4, 4.4, 0.26, 0)])
     expect(priceIndex([plan])("zai-coding-plan", "glm-5.4")).toBeUndefined()
+    expect(priceIndex([plan], [zai])("zai", "glm-5.4")).toBeUndefined()  // the sellers never price the provider of the step
   })
 })
