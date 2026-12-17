@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { costAt, priceIndex, priceOf, pricesOf, type ModelCost } from "../src/shared/price"
+import { baseCost, costAt, priceIndex, priceOf, pricesOf, type ModelCost } from "../src/shared/price"
 
 const cost = (input: number, output: number, cacheRead: number, cacheWrite: number, tierSize?: number): ModelCost => ({ input, output, cacheRead, cacheWrite, ...(tierSize === undefined ? {} : { tierSize }) })
 const tokens = (input: number, output = 0, reasoning = 0, cacheRead = 0, cacheWrite = 0) => ({ input, output, reasoning, cacheRead, cacheWrite })
@@ -54,6 +54,15 @@ describe("costAt", () => {
   it("reads a tier of size 0 as a tier, from a context of 0", () => {
     const zero = cost(1, 2, 0.1, 1, 0)
     expect(costAt([zero], 0)).toBe(zero)
+  })
+})
+
+describe("baseCost", () => {
+  it("takes the cost without a tier, else the tier of the smallest size, whatever a tier of size 0", () => {
+    const flat = cost(1, 2, 0.1, 1)
+    expect(baseCost([cost(9, 9, 0.9, 9, 1), flat])).toBe(flat)
+    expect(baseCost([cost(9, 9, 0.9, 9, 200_000), cost(3, 3, 0.3, 3, 1_000)])).toEqual(cost(3, 3, 0.3, 3, 1_000))
+    expect(baseCost([])).toBeUndefined()
   })
 })
 

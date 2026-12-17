@@ -2,7 +2,7 @@
 // no clock, the caller passes `now`. Steps arrive already filtered by time.
 import { PERIOD_MS, type ListCost, type Report, type ReportPeriod, type ReportSession, type SamplePrice, type Share, type SourceRow, type Tokens, type Totals } from "./contract"
 import { recommend, type RecommendStats } from "./recommend"
-import { costAt, priceOf, type PriceLookup } from "./price"
+import { baseCost, costAt, priceOf, type PriceLookup } from "./price"
 
 export type SessionRow = { id: string; parentId: string | null; projectId: string; agent: string; title: string; timeCreated: number | null; timeUpdated: number | null }
 export type StepRow = { sessionId: string; time: number; agent: string; model: string; provider: string; tokens: Tokens } // provider: as the message names it, "?" without one
@@ -193,8 +193,8 @@ function priceSteps(steps: StepRow[], prices: PriceLookup): { usd: Map<StepRow, 
 // The price of the steps of a session for one agent (issue #8): the model with
 // the most steps among those; of a tie, the one with the most tokens, then the
 // smaller provider and model — two providers of one name are two models. Its
-// cost at a context of 0: the base rate, for the system prompt pays no tier by
-// size. Without a price for that model, nothing.
+// base rate, for the system prompt pays no tier by size. Without a price for
+// that model, nothing.
 function samplePriceOf(steps: StepRow[], agent: string, sample: string, prices: PriceLookup): SamplePrice | undefined {
   const acc = new Map<string, { provider: string; model: string; steps: number; tokens: number }>()
   for (const st of steps) {
@@ -215,7 +215,7 @@ function samplePriceOf(steps: StepRow[], agent: string, sample: string, prices: 
   }
   if (!best) return undefined
   const costs = prices(best.provider, best.model)
-  const cost = costs ? costAt(costs, 0) : undefined
+  const cost = costs ? baseCost(costs) : undefined
   if (!cost) return undefined
   return { model: best.model, input: cost.input, cacheRead: cost.cacheRead }
 }
