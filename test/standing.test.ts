@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { rowKeyOf, standingLabel, standingNote, standingOf, standingSamples, standingSkillsNote, type ContextPart, type ContextUsage, type RowKey, type SkillEntry, type Standing, type StandingSample } from "../src/tui/standing"
+import { rowKeyOf, standingLabel, standingMeasured, standingNote, standingOf, standingSamples, standingSkillsNote, type ContextPart, type ContextUsage, type RowKey, type SkillEntry, type Standing, type StandingSample } from "../src/tui/standing"
 import type { Share } from "../src/shared/contract"
 
 describe("standing", () => {
@@ -18,6 +18,10 @@ describe("standing", () => {
   ], [part("read", "tool/read", 10), part("grep", "tool/grep", 20)])
   const rowOf = (s: Standing, key: RowKey) => s.rows.find((r) => r.key === key)!
 
+  it("is measured inside a session only: the report of all sessions carries no session", () => {
+    expect(standingMeasured({})).toBe(false)
+    expect(standingMeasured({ session: { id: "ses_r1", title: "", project: "", projectId: "" } })).toBe(true)
+  })
   it("takes the agents with the most steps, six at most, in that order", () => {
     const row = (key: string, steps: number): Share => ({ key, sessions: 1, steps, tokens: { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 }, share: 0, sample: `ses_${key}` })
     const byAgent = [row("a", 9), row("b", 1), row("c", 5), row("d", 3), row("e", 7), row("f", 2), row("g", 4), row("h", 6)]

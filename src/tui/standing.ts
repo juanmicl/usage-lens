@@ -37,6 +37,11 @@ export function standingSamples(byAgent: Share[]): StandingSample[] {
   )
 }
 
+/** Whether the standing cost is measured and drawn on a report: inside a session only. Across all sessions one sample per agent would carry the context of one folder to steps run in other projects (issue #9). */
+export function standingMeasured(report: { session?: unknown }): boolean {
+  return report.session !== undefined
+}
+
 /** The row a source of the context belongs to: a prompt of the agent or an agent's own instructions, the instructions, a tool, the skills, Code Mode, or other. 2.5.1 sends the base prompt under `core/system` and `core/system-model`, an agent's instructions under `core/agent`. */
 export function rowKeyOf(source: string): RowKey {
   if (source.startsWith("agent/") || source === "core/agent") return "agent"

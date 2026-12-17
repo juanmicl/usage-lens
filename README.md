@@ -40,19 +40,19 @@ hours with its rate an hour. Below it: tokens by agent and by model, the
 five largest conversations, what entered the context by source (an
 estimate, marked with an approximate sign), what starting a session
 costs per agent, and up to five recommendations, each with its figure
-and its setting. From the width where the page splits into two columns,
-below them: what every request carries whatever the
+and its setting. Inside a session, from the width where the page splits
+into two columns, below them: what every request carries whatever the
 conversation (the prompt of the agent, the files of instructions, the
 tools, the skills, the instructions of OpenCode itself), measured by
-OpenCode on one session per agent and broken down into the items of
-each row (the share of a skill is an estimate from the size of its
-entry in the catalog, marked the same way). With the prices on, the
-default, the split sits at 116 columns on the report the page was
-measured with (2026-12-16); with the prices off, or when the catalog of
-models did not answer, at 100. It moves with the widest cell of
-dollars. The split was rendered, and the bands of the bars and its
-movement are computed from the layout of the page. The widths are
-written in `docs/checklist.md`.
+OpenCode on one session per agent and broken down into the items of each
+row (the share of a skill is an estimate from the size of its entry in
+the catalog, marked the same way). On all sessions the section is not
+drawn. With the prices on, the default, the split sits at 116 columns on
+the report the page was measured with (2026-12-16); with the prices off,
+or when the catalog of models did not answer, at 100. It moves with the
+widest cell of dollars. The split was rendered, and the bands of the
+bars and its movement are computed from the layout of the page. The
+widths are written in `docs/checklist.md`.
 
 The page also says what the tokens cost. The header carries a line with
 what the period cost at list price. The tables by agent and by model,
@@ -99,18 +99,18 @@ model and writes nothing into the conversation. For the cost, the server
 part asks OpenCode for the catalog of its models and, for the price of
 the maker, reads the providers that are not configured, changing nothing
 in them; the plugin reads no file of configuration and bundles no price
-list. For what every request carries, the page also asks OpenCode for
-its own measurement of the context of one session per agent (without the
-text of that context) and for the list of skills. That answer carries
-the content and the path of every skill; the page keeps only their id,
-their name, their description and their `autoinvoke` flag. When the
-terminal and the server run on the same machine, as in the ordinary
-install, nothing leaves the machine; with a remote server the report
-travels to the terminal as the rest of the data of OpenCode does. The
-page shows the titles and the folder names of the five largest
-conversations and, under each file of instructions, its folder and its
-name; `h` hides them. Built for OpenCode 2.5.0; it ran on 2.5.1 on
-2026-12-15.
+list. Inside a session, for what every request carries, the page also
+asks OpenCode for its own measurement of the context of one session per
+agent (without the text of that context) and for the list of skills.
+That answer carries the content and the path of every skill; the page
+keeps only their id, their name, their description and their
+`autoinvoke` flag. When the terminal and the server run on the same
+machine, as in the ordinary install, nothing leaves the machine; with a
+remote server the report travels to the terminal as the rest of the data
+of OpenCode does. The page shows the titles and the folder names of the
+five largest conversations and, under each file of instructions, its
+folder and its name; `h` hides them. Built for OpenCode 2.5.0; it ran on
+2.5.1 on 2026-12-15.
 
 ## Development
 

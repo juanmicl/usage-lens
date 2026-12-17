@@ -11,7 +11,7 @@ import { Index, Match, Show, Switch, batch, createMemo, createSignal, onCleanup,
 import { PERIODS, SESSION_PERIODS, type Recommendation, type Report, type ReportPeriod, type ReportSession, type Share, type Tokens } from "../shared/contract"
 import { fmt, pct } from "../shared/format"
 import { createLens, errorCode } from "./client"
-import { standingLabel, standingNote, standingOf, standingSamples, standingSkillsNote, STANDING_ROW_NAMES, type Standing, type StandingRow } from "./standing"
+import { standingLabel, standingMeasured, standingNote, standingOf, standingSamples, standingSkillsNote, STANDING_ROW_NAMES, type Standing, type StandingRow } from "./standing"
 import { barText, colorIndex, costNote, costParts, cutEnd, errorText, formatRange, helpGroups, huePlaces, layoutFor, nextPeriod, priceCells, PRICE_HEAD, priceRoom, shadeOf, stackedWidths, visibleProject, visibleTitle, type HelpGroup, type Layout } from "./view"
 
 type TuiContext = Plugin.Context
@@ -453,7 +453,7 @@ function OneColumn(props: { p: () => Palette; r: Report; standing: Standing | nu
       <Shares p={props.p} title="Tokens by model" rows={props.r.byModel} w={shareW} cells={props.cells} />
       {props.r.session === undefined ? <Conversations p={props.p} r={props.r} hidden={props.hidden} /> : null}
       <Sources p={props.p} r={props.r} cells={props.cells} />
-      <StandingSection p={props.p} s={props.standing} hidden={props.hidden} width={props.width} />
+      {standingMeasured(props.r) ? <StandingSection p={props.p} s={props.standing} hidden={props.hidden} width={props.width} /> : null}
       <FixedCost p={props.p} r={props.r} />
       <Advice p={props.p} list={props.r.recommendations} />
     </box>
@@ -485,7 +485,7 @@ function TwoColumns(props: { p: () => Palette; r: Report; standing: Standing | n
           </>,
         )}
       </box>
-      <StandingSection p={props.p} s={props.standing} hidden={props.hidden} width={props.width} />
+      {standingMeasured(props.r) ? <StandingSection p={props.p} s={props.standing} hidden={props.hidden} width={props.width} /> : null}
     </box>
   )
 }
@@ -600,6 +600,8 @@ export function UsagePage(props: { context: TuiContext; back: () => void; sessio
   }
   // The standing cost is measured once the report is drawn: the page never waits for it.
   const measure = (n: number, value: Report) => {
+    // Outside a session the band is not drawn: the page asks OpenCode nothing for it.
+    if (!standingMeasured(value)) return
     const samples = standingSamples(value.byAgent)
     if (samples.length === 0) { setStanding(standingOf([], [], value.totals.steps)); return }
     Promise.all([lens.standing(samples), lens.skills()]).then(
