@@ -22,7 +22,6 @@ OpenCode team.
     src/tui/           the terminal part: the page, and the lens that calls
                        the server and OpenCode
     test/              vitest: the computation, the loader, the service, the entry, and the helpers and texts of the terminal
-    docs/checklist.md  what was measured and when, how to probe safely, and the steps the owner runs on his machine
 
 ## Rules
 
@@ -33,7 +32,8 @@ OpenCode team.
    and `solid-js` only, and no plugin module has a top-level `await`:
    the build refuses the first, and OpenCode fails to load the second.
 3. Docs stay true: every number comes from a dated run, written in
-   `docs/checklist.md`. A claim that was never measured is not made.
+   the checklist, which is not published. A claim that was never
+   measured is not made.
 4. Nothing new without a dated need: an issue, or a request from someone
    who will use it. Issues are the roadmap: what more than one user
    asks for goes first, and none waits more than a day for an answer.
@@ -47,7 +47,7 @@ OpenCode team.
    terminal (240 and beyond), in both themes; `h` hides every title,
    folder and path that the page shows.
 8. The OpenCode of the owner is never touched: a probe runs in an
-   instance of its own (the recipe is in `docs/checklist.md`), and a
+   instance of its own (the recipe is in the checklist), and a
    process is found by its port or by its state file, never by a
    pattern over the command lines.
 9. Under `/tmp/opencode` an entry goes only after reading its time and
@@ -78,7 +78,7 @@ notes; never 2 or 3 on its own. A user who installed
 
 Before a release the owner tries the branch from a copy built from the
 committed tree, because an install from Git fails inside OpenCode while
-`package.json` declares `build` and `prepare` (`docs/checklist.md`).
+`package.json` declares `build` and `prepare`.
 
 ## Conventions
 
@@ -89,5 +89,7 @@ committed tree, because an install from Git fails inside OpenCode while
   why.
 - Where the design lives, on the machine of the owner and ignored by
   git: `docs/superpowers/` (the specification, with its dated amendments,
-  and the plans) and `.superpowers/` (the ledger of the work). Read the
-  specification before a change of design. They are not published.
+  the plans, and the checklist: what was measured and when, how to probe
+  safely, and the steps the owner runs on his machine) and `.superpowers/`
+  (the ledger of the work). Read the specification before a change of
+  design. They are not published.
