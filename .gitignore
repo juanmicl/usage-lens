@@ -4,3 +4,4 @@ dist/
 
 # Design notes and plans of the superpowers workflow stay local
 docs/superpowers/
+.superpowers/
