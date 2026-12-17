@@ -3,16 +3,17 @@
 // Three states, one of which holds the report. That block is keyed on the
 // report: a new one draws it again. A hidden name, a recalculation under way
 // and a change of theme are written in place; a change of width redraws the
-// columns when their number or the cells of a bar changes, and nothing else.
+// columns when their number or the cells of a bar changes, and draws the
+// table of the band again when its columns of dollars come or go.
 import type { BoxRenderable, RGBA, ScrollBoxRenderable } from "@opentui/core"
 import type { Plugin } from "@opencode/plugin/tui"
 import { useTerminalDimensions } from "@opentui/solid"
 import { Index, Match, Show, Switch, batch, createMemo, createSignal, onCleanup, onMount, type JSX } from "solid-js"
 import { PERIODS, SESSION_PERIODS, type ListCost, type Recommendation, type Report, type ReportPeriod, type ReportSession, type Share, type Tokens } from "../shared/contract"
-import { fmt, fmtUsdFine, pct } from "../shared/format"
+import { fmt, pct } from "../shared/format"
 import { createLens, errorCode } from "./client"
 import { standingCut, standingLabel, standingMeasured, standingNote, standingOf, standingPriceNote, standingSamples, standingSkillsNote, STANDING_ROW_NAMES, type Standing, type StandingName, type StandingRow } from "./standing"
-import { barText, colorIndex, costNote, costParts, cutEnd, errorText, formatRange, helpGroups, huePlaces, layoutFor, nextPeriod, priceCells, PRICE_HEAD, priceRoom, shadeOf, stackedWidths, visibleProject, visibleTitle, type HelpGroup, type Layout } from "./view"
+import { barText, clauses, colorIndex, costNote, costParts, cutEnd, errorText, formatRange, helpGroups, huePlaces, layoutFor, nextPeriod, priceCells, PRICE_HEAD, priceRoom, shadeOf, stackedWidths, standingColumns, standingDollars, standingPrice, visibleProject, visibleTitle, type HelpGroup, type Layout } from "./view"
 
 type TuiContext = Plugin.Context
 type Theme = TuiContext["theme"]
@@ -81,8 +82,8 @@ function Line(props: { p: () => Palette; parts: Part[]; wrap?: boolean }) {
   )
 }
 
-/** A sentence in its clauses, muted: it breaks after a comma or a semicolon. */
-const clauses = (text: string): Part[][] => [...text.matchAll(/.+?[;,] |.+$/g)].map((m): Part[] => [[m[0].trimEnd(), "muted"]])
+/** A sentence in its clauses, each a muted run. */
+const mutedClauses = (text: string): Part[][] => clauses(text).map((clause): Part[] => [[clause, "muted"]])
 
 /** Runs of text side by side, each whole on a line of the terminal; where one does not fit beside the others, it starts the line under, at the same indent. Only a run wider than the line itself wraps, by words: a dollar is never parted from its words, and nothing is cut. */
 function Segments(props: { p: () => Palette; segments: Part[][]; indent?: number }) {
@@ -209,7 +210,7 @@ function Table(props: { p: () => Palette; head: string[]; rows: Row[]; empty: st
       </box>
     )
   }
-  const under = (lines: string[] | undefined, indent: number) => lines?.map((text) => <Segments p={props.p} segments={clauses(text)} indent={indent} />)
+  const under = (lines: string[] | undefined, indent: number) => lines?.map((text) => <Segments p={props.p} segments={mutedClauses(text)} indent={indent} />)
   const entry = (r: Row) => {
     const head = line(r.name, r.figures, r.part, "base", r.colorKey ?? r.name)
     const item = (c: ChildRow, i: number) => {
@@ -321,23 +322,10 @@ function Sources(props: { p: () => Palette; r: Report; cells: number }) {
 
 const STANDING_HEAD = ["part", "per request", "in the period", "share"]
 const STANDING_DOLLARS = ["cached", "uncached"]
-// The two columns of dollars stand in a row only where the name keeps, beside them, the room it keeps at 80 columns without them. Under that, a row and an item that has dollars says them on a muted line under itself.
-const STANDING_NAME_ROOM = 40
 // What draws the table of the band again: the names hidden or shown, and the columns of dollars standing or not. The key is never 0: a `Show` draws nothing for a falsy key.
 const STANDING_TABLE = 1
 const STANDING_HIDDEN = 2
 const STANDING_COLUMNS = 4
-
-/** The dollars of one request as two cells, of the band, a row or an item; none when a sample that carries it has no price. */
-const standingPrice = (n: { cached?: number; uncached?: number }): [string, string] | undefined => (n.cached === undefined || n.uncached === undefined ? undefined : [fmtUsdFine(n.cached), fmtUsdFine(n.uncached)])
-const standingPriceLine = ([cached, uncached]: [string, string]) => `${cached} at the cached price · ${uncached} at the uncached price`
-
-/** What a row or an item of the band says of its dollars for one request: with the columns, two cells at the end of its line, empty without a price; without them, a muted line under it, and none without a price. Not for one request (`perRequest` false): empty cells, or nothing, as for the prompts of the agents, which differ per agent like their tokens, of which the page shows none per request. */
-const standingDollars = (n: { cached?: number; uncached?: number }, columns: boolean, perRequest = true): { cells?: [string, string]; under?: string } => {
-  const price = perRequest ? standingPrice(n) : undefined
-  if (columns) return { cells: price ?? ["", ""] }
-  return price ? { under: standingPriceLine(price) } : {}
-}
 
 /** The line of the band in segments: the tokens of today, then what a request costs at both prices, which only a band where every sample has a price carries. A segment never parts from its words where the line wraps. */
 const standingHero = (s: Standing): Part[][] => {
@@ -425,13 +413,8 @@ function StandingSection(props: { p: () => Palette; s: Standing | null; hidden: 
   }
   // The page hands its width down when the layout changes, and then only: the band reads its own where it is laid out, one frame late, as the bar above the table does.
   const [room, setRoom] = createSignal<number | undefined>(undefined)
-  /** Whether the two columns of dollars stand in the rows: something carries dollars, and the name keeps its room beside the columns. */
-  const withColumns = (s: Standing | null): boolean => {
-    if (!s) return false
-    const w = widths([...STANDING_HEAD, ...STANDING_DOLLARS], table(s, false, true))
-    const priced = s.rows.some((row) => row.cached !== undefined || row.names.some((n) => n.cached !== undefined))
-    return priced && (room() ?? props.width) - w.reduce((t, n) => t + 2 + n, 0) >= STANDING_NAME_ROOM
-  }
+  /** Whether the two columns of dollars stand in the rows: `standingColumns` of view.ts, on the cells of the table and the gap of two it draws with. */
+  const withColumns = (s: Standing | null): boolean => (s ? standingColumns(s, room() ?? props.width, widths([...STANDING_HEAD, ...STANDING_DOLLARS], table(s, false, true)), 2) : false)
   return (
     <Section p={props.p} title="What every request carries">
       {props.s === null ? (
@@ -445,7 +428,7 @@ function StandingSection(props: { p: () => Palette; s: Standing | null; hidden: 
             <Line p={props.p} wrap parts={[[standingNote(props.s), "muted"]]} />
             {/* With the prices off, or the catalog silent, the header says it: the band is the band of today. */}
             <Show when={props.cost !== undefined && "usd" in props.cost ? standingPriceNote(props.s) : undefined} keyed>
-              {(note: string) => <Segments p={props.p} segments={clauses(note)} />}
+              {(note: string) => <Segments p={props.p} segments={mutedClauses(note)} />}
             </Show>
           </box>
           <StackedBar p={props.p} rows={props.s.rows} width={props.width} />
@@ -583,7 +566,7 @@ const cache = (t: Report["totals"]): Part[] => {
 const footerParts = (groups: HelpGroup[]): Part[] =>
   groups.flatMap((g, i): Part[] => [...(i > 0 ? [["   ", "muted"] as Part] : []), [g.keys, "bold"], [" ", "muted"], [g.does, "muted"]])
 
-/** The page with a report in it. `r` never changes under it: a new report draws a new one. The tables are drawn again when the layout changes (the columns, or the cells of a bar), and then only. */
+/** The page with a report in it. `r` never changes under it: a new report draws a new one. The tables are drawn again when the layout changes (the columns, or the cells of a bar); the table of the band also when the width brings its columns of dollars or takes them. */
 function Report(props: { p: () => Palette; r: Report; standing: Standing | null; hidden: boolean; loading: boolean; width: number }) {
   const inSession = props.r.session !== undefined
   const innerWidth = () => Math.max(0, props.width - 4)

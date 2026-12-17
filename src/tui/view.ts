@@ -1,7 +1,8 @@
 // Pure helpers for the /usage-lens terminal page: no drawing, no SDK.
 
 import { PERIODS, PERIOD_MS, type ListCost, type ReportPeriod } from "../shared/contract"
-import { fmtUsd, hiddenName, pct } from "../shared/format"
+import { fmtUsd, fmtUsdFine, hiddenName, pct } from "../shared/format"
+import type { Standing } from "./standing"
 
 /** Next period in dir, wrapping around: ("30d", 1) -> "24h". */
 export function nextPeriod(p: ReportPeriod, dir: 1 | -1, periods: readonly ReportPeriod[] = PERIODS): ReportPeriod {
@@ -188,6 +189,37 @@ export const PRICE_HEAD = "price"
 export function priceRoom(rows: readonly { cost?: number }[], gap: number): number {
   const cells = priceCells(rows)
   return cells ? gap + Math.max(PRICE_HEAD.length, ...cells.map((cell) => cell.length)) : 0
+}
+
+// The dollars of the band. Types only come from `./standing`, which imports this file: a value would make a cycle.
+
+/** What carries a price per request: the band, a row or an item of it. */
+type Priced = { cached?: number; uncached?: number }
+
+/** The dollars of one request as two cells, of the band, a row or an item; none when a sample that carries it has no price. */
+export function standingPrice(n: Priced): [string, string] | undefined {
+  return n.cached === undefined || n.uncached === undefined ? undefined : [fmtUsdFine(n.cached), fmtUsdFine(n.uncached)]
+}
+
+/** What a row or an item of the band says of its dollars for one request: with the columns, two cells at the end of its line, empty without a price; without them, a line under it, and none without a price. Not for one request (`perRequest` false): empty cells, or nothing. The prompts of the agents are of that kind: they differ per agent, like their tokens, of which none is shown for one request, so a figure on the base of the band would mislead. */
+export function standingDollars(n: Priced, columns: boolean, perRequest = true): { cells?: [string, string]; under?: string } {
+  const price = perRequest ? standingPrice(n) : undefined
+  if (columns) return { cells: price ?? ["", ""] }
+  return price ? { under: `${price[0]} at the cached price · ${price[1]} at the uncached price` } : {}
+}
+
+// The two columns of dollars stand in a row only where the name keeps, beside them, the room it keeps at 80 columns without them. Under that, a row and an item that has dollars says them on a line under itself.
+export const STANDING_NAME_ROOM = 40
+
+/** Whether the two columns of dollars stand in the rows of a band `width` cells wide: something carries dollars, and the name keeps its room beside the columns of figures, `cells` wide each and each followed by a gap of `gap`. */
+export function standingColumns(s: Standing, width: number, cells: readonly number[], gap: number): boolean {
+  const priced = s.rows.some((row) => row.cached !== undefined || row.names.some((n) => n.cached !== undefined))
+  return priced && width - cells.reduce((t, n) => t + gap + n, 0) >= STANDING_NAME_ROOM
+}
+
+/** A sentence in its clauses: it breaks after a comma or a semicolon. */
+export function clauses(text: string): string[] {
+  return [...text.matchAll(/.+?[;,] |.+$/g)].map((m) => m[0].trimEnd())
 }
 
 /** The dates a report covers, in the local time; "all time" when an "all" report holds no span. */

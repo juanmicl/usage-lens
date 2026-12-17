@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
-import { barText, colorIndex, costNote, costParts, cutEnd, errorText, formatRange, helpGroups, huePlaces, layoutFor, nextPeriod, PRICE_HEAD, priceCells, priceRoom, shadeOf, stackedWidths, visibleFile, visibleProject, visibleTitle, type HelpGroup } from "../src/tui/view"
+import { barText, clauses, colorIndex, costNote, costParts, cutEnd, errorText, formatRange, helpGroups, huePlaces, layoutFor, nextPeriod, PRICE_HEAD, priceCells, priceRoom, shadeOf, stackedWidths, standingColumns, standingDollars, standingPrice, STANDING_NAME_ROOM, visibleFile, visibleProject, visibleTitle, type HelpGroup } from "../src/tui/view"
 import { SESSION_PERIODS } from "../src/shared/contract"
-import { STANDING_ROW_NAMES } from "../src/tui/standing"
+import { STANDING_ROW_NAMES, type Standing } from "../src/tui/standing"
 describe("view", () => {
   it("walks the periods in a circle", () => {
     expect(nextPeriod("24h", 1)).toBe("7d"); expect(nextPeriod("30d", 1)).toBe("24h"); expect(nextPeriod("24h", -1)).toBe("30d")
@@ -190,7 +190,7 @@ describe("view", () => {
   it("lays the page out by the width: the columns, and the cells of a bar", () => {
     const widths = [[45, 1, 0], [52, 1, 4], [59, 1, 4], [60, 1, 8], [99, 1, 8], [100, 2, 4], [114, 2, 4], [115, 2, 6], [119, 2, 6], [120, 2, 8], [140, 2, 8], [149, 2, 8], [150, 2, 12], [179, 2, 12], [180, 2, 16], [239, 2, 16], [240, 2, 20], [340, 2, 20]] as const
     for (const [width, columns, cells] of widths) { expect(layoutFor(width).columns, String(width)).toBe(columns); expect(layoutFor(width).cells, String(width)).toBe(cells) }
-    // The same layout is the same object: the tables are drawn again when it changes, and then only.
+    // The same layout is the same object: the tables of the columns are drawn again when it changes; the table of the band also when the width brings or takes its columns of dollars.
     expect(layoutFor(100)).toBe(layoutFor(114))
     expect(layoutFor(114)).not.toBe(layoutFor(115))
     expect(layoutFor(115)).toBe(layoutFor(119))
@@ -273,5 +273,62 @@ describe("costParts", () => {
     expect(costParts("<$0.01 at list price")).toEqual([["<$0.01", "base"], [" at list price", "muted"]])
     expect(costParts("Cost at list price: no model of this period has a price.")).toEqual([["Cost at list price: no model of this period has a price.", "muted"]])
     expect(costParts("Cost at list price: the catalog of models did not answer.")).toEqual([["Cost at list price: the catalog of models did not answer.", "muted"]])
+  })
+})
+
+// The dollars of the band (issue #8): what a row or an item says of them, where the two columns stand, and how a sentence breaks.
+describe("the dollars of the band", () => {
+  // A band with the prices of its rows and of their items alone: the rule reads nothing else of it.
+  const band = (rows: { cached?: number; uncached?: number; names?: { cached?: number; uncached?: number }[] }[]): Standing => ({ rows }) as unknown as Standing
+  it("writes the dollars of one request as two cells, and none without a price of both kinds", () => {
+    expect(standingPrice({ cached: 0.0128, uncached: 0.1276875 })).toEqual(["$0.0128", "$0.13"])
+    expect(standingPrice({ cached: 0.0000133, uncached: 0.000133 })).toEqual(["<$0.0001", "$0.0001"])   // four decimals under ten cents
+    expect(standingPrice({ cached: 0, uncached: 0 })).toEqual(["$0.0000", "$0.0000"])                   // zero is a price
+    expect(standingPrice({})).toBeUndefined()
+    expect(standingPrice({ cached: 0.0128 })).toBeUndefined()
+    expect(standingPrice({ uncached: 0.13 })).toBeUndefined()
+  })
+  it("gives a row or an item two cells with the columns, else a line under it; without a price, empty cells or nothing", () => {
+    expect(standingDollars({ cached: 0.0128, uncached: 0.1276875 }, true)).toEqual({ cells: ["$0.0128", "$0.13"] })
+    expect(standingDollars({ cached: 0.0128, uncached: 0.1276875 }, false)).toEqual({ under: "$0.0128 at the cached price · $0.13 at the uncached price" })
+    expect(standingDollars({ cached: 0.0000133, uncached: 0.000133 }, false)).toEqual({ under: "<$0.0001 at the cached price · $0.0001 at the uncached price" })
+    expect(standingDollars({}, true)).toEqual({ cells: ["", ""] })
+    expect(standingDollars({}, false)).toEqual({})
+    expect(standingDollars({ cached: 0.0128 }, true)).toEqual({ cells: ["", ""] })                     // one price of the two: none
+    expect(standingDollars({ cached: 0.0128 }, false)).toEqual({})
+  })
+  it("gives a prompt of an agent no dollars for one request, where its tokens for one request are not shown either: empty cells with the columns, nothing without", () => {
+    expect(standingDollars({ cached: 0.0003, uncached: 0.003 }, true, false)).toEqual({ cells: ["", ""] })
+    expect(standingDollars({ cached: 0.0003, uncached: 0.003 }, false, false)).toEqual({})
+  })
+  it("stands the two columns from the room the name keeps beside them, and not under it, and never where nothing carries dollars", () => {
+    // The five columns of figures of the band on the fixture of the harness: 47 cells, each followed by a gap of two: 57.
+    const cells = [11, 13, 7, 8, 8]
+    const priced = band([{ cached: 0.0128, uncached: 0.13, names: [{}] }])
+    expect(STANDING_NAME_ROOM).toBe(40)
+    expect(standingColumns(priced, 96, cells, 2)).toBe(false)      // the band at 100 columns: the name would keep 39
+    expect(standingColumns(priced, 97, cells, 2)).toBe(true)       // at 101 columns: 40
+    expect(standingColumns(priced, 236, cells, 2)).toBe(true)
+    // A wider column, a cell more before the columns stand.
+    expect(standingColumns(priced, 97, [11, 13, 7, 8, 9], 2)).toBe(false)
+    expect(standingColumns(priced, 98, [11, 13, 7, 8, 9], 2)).toBe(true)
+    // An item alone carries dollars: the columns stand all the same.
+    expect(standingColumns(band([{ names: [{ cached: 0.0002, uncached: 0.002 }] }]), 97, cells, 2)).toBe(true)
+    // Nothing carries dollars: never, whatever the width.
+    expect(standingColumns(band([{ names: [] }]), 300, cells, 2)).toBe(false)
+    expect(standingColumns(band([{ names: [{}, {}] }]), 300, cells, 2)).toBe(false)
+    expect(standingColumns(band([]), 300, cells, 2)).toBe(false)
+  })
+})
+
+describe("clauses", () => {
+  it("breaks a sentence after a comma or a semicolon, and leaves one without either whole", () => {
+    expect(clauses("Priced at glm-5.4#max and glm-5.3-flash at list price; opencode has no price.")).toEqual(["Priced at glm-5.4#max and glm-5.3-flash at list price;", "opencode has no price."])
+    expect(clauses("at 10k: about 42M tokens less carried in the period, $0.42 at the cached price")).toEqual(["at 10k: about 42M tokens less carried in the period,", "$0.42 at the cached price"])
+    expect(clauses("Measured on 4 agents, 100.0 % of the steps, as the context stands now.")).toEqual(["Measured on 4 agents,", "100.0 % of the steps,", "as the context stands now."])
+    expect(clauses("$0.0128 at the cached price · $0.13 at the uncached price")).toEqual(["$0.0128 at the cached price · $0.13 at the uncached price"])
+    expect(clauses("")).toEqual([])
+    // Joined by a space, the clauses give the sentence back.
+    for (const text of ["a; b", "a, b", "a, b, c; d.", "one", ""]) expect(clauses(text).join(" ")).toBe(text)
   })
 })
