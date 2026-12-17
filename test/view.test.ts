@@ -327,6 +327,8 @@ describe("clauses", () => {
     expect(clauses("at 10k: about 42M tokens less carried in the period, $0.42 at the cached price")).toEqual(["at 10k: about 42M tokens less carried in the period,", "$0.42 at the cached price"])
     expect(clauses("Measured on 4 agents, 100.0 % of the steps, as the context stands now.")).toEqual(["Measured on 4 agents,", "100.0 % of the steps,", "as the context stands now."])
     expect(clauses("$0.0128 at the cached price · $0.13 at the uncached price")).toEqual(["$0.0128 at the cached price · $0.13 at the uncached price"])
+    // A comma that separates thousands is not a clause.
+    expect(clauses("at 10k: about 1,234k tokens less carried in the period, $0.42 at the cached price")).toEqual(["at 10k: about 1,234k tokens less carried in the period,", "$0.42 at the cached price"])
     expect(clauses("")).toEqual([])
     // Joined by a space, the clauses give the sentence back.
     for (const text of ["a; b", "a, b", "a, b, c; d.", "one", ""]) expect(clauses(text).join(" ")).toBe(text)

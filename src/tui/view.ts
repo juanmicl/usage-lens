@@ -31,7 +31,7 @@ const LAYOUTS: [from: number, layout: Layout][] = [
   [240, { columns: 2, cells: 20 }],
 ]
 
-/** The layout of a terminal `width` columns wide, each of its columns carrying `extra` cells of figures more than `LAYOUTS` knows (the column of price and the gap before it): that of the last row of `LAYOUTS` which begins at a width it has, so that the names keep the room they keep without them. The same layout is always the same object, so that what depends on it is drawn again when it changes, and then only. */
+/** The layout of a terminal `width` columns wide, each of its columns carrying `extra` cells of figures more than `LAYOUTS` knows (the column of price and the gap before it): that of the last row of `LAYOUTS` which begins at a width it has, so that the names keep the room they keep without them. The same layout is always the same object, so that what depends on it is drawn again when it changes. */
 export function layoutFor(width: number, extra = 0): Layout {
   let layout = LAYOUTS[0][1]
   for (const [from, next] of LAYOUTS) if (width >= from + extra * next.columns) layout = next

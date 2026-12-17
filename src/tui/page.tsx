@@ -356,10 +356,12 @@ function StackedBar(props: { p: () => Palette; rows: Standing["rows"]; width: nu
   )
 }
 
-/** The items under a row. With `columns`, the dollars of an item stand in two cells at the end of its line; without, on a muted line under it, then `cut` under the first. */
+/** The items under a row. With `columns`, the dollars of an item stand in two cells at the end of its line; without, on a muted line under it, then `cut` under the first. The prompts of the agents show no dollars per request, as they show no tokens per request. */
 const standingChildren = (s: Standing, row: StandingRow, hidden: boolean, mark: string, columns: boolean, cut?: string): ChildRow[] => {
+  // The prompts of the agents show no figure per request: a blended average across agents would mislead.
+  const agents = row.key === "agent"
   const priced = (name: string, figures: string[], n: { cached?: number; uncached?: number }): ChildRow => {
-    const dollars = standingDollars(n, columns, row.key !== "agent")
+    const dollars = standingDollars(n, columns, !agents)
     return { name, figures: [...figures, ...(dollars.cells ?? [])], ...(dollars.under ? { under: [dollars.under] } : {}) }
   }
   const label = (n: StandingName) => standingLabel(row.key, n.label, hidden)
@@ -377,7 +379,7 @@ const standingChildren = (s: Standing, row: StandingRow, hidden: boolean, mark: 
         label(n),
         [
           // Agent prompts differ per agent, so a blended per-request average across all steps would mislead.
-          row.key === "agent" ? "" : `${fmt(s.coveredSteps > 0 ? n.tokens / s.coveredSteps : 0)}${mark}`,
+          agents ? "" : `${fmt(s.coveredSteps > 0 ? n.tokens / s.coveredSteps : 0)}${mark}`,
           `${fmt(n.tokens)}${mark}`,
           pct(s.inPeriod > 0 ? n.tokens / s.inPeriod : 0),
         ],
