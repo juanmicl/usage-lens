@@ -120,6 +120,19 @@ it("answers the report without a cost when the price list does not answer", asyn
     expect((r.sources as SourceRow[]).every((s) => s.cost === undefined)).toBe(true)
   }
 })
+it("answers without a cost when the price list does not answer, whatever the providers sell", async () => {
+  const sellers = () => [{ providerID: "zai", id: "glm-5.4", modelID: "glm-5.4", cost: [{ input: 1, output: 2, cache: { read: 0.1, write: 1 } }] }]
+  for (const answer of [async () => { throw new Error("down") }, async () => [], async () => "not a catalog"]) {
+    const r = await createService({ env: env(), clock: () => 0, now: () => NOW, catalog: answer, sellers }).report("7d")
+    expect(r.totals.cost).toEqual({ unavailable: true })
+    expect(r.byAgent[0]).not.toHaveProperty("cost")
+  }
+})
+it("answers with the prices of the catalog when the providers cannot be read", async () => {
+  const r = await createService({ env: env(), clock: () => 0, now: () => NOW, catalog: async () => catalog, sellers: () => { throw new Error("boom") } }).report("7d")
+  expect(r.totals.cost).not.toEqual({ unavailable: true })  // the catalog answered: the gate is not for it
+  expect(r.byAgent[0]).toHaveProperty("cost")
+})
 it("gives up on the price list at its cap, and keeps the report whole", async () => {
   const t0 = performance.now()
   const r = await createService({ env: env(), clock: () => (performance.now() - t0) * 10, now: () => NOW, catalog: () => new Promise<unknown>(() => {}), priceWaitMs: 300 }).report("7d")

@@ -131,9 +131,11 @@ export function createService(deps: ServiceDeps = {}): Service {
     const skipped = clock() - start >= BUDGET_MS / 2
     if (!skipped) rows.items = loadItems(handle, from, to, rows.sessionIds)
     const list = catalog !== undefined ? pricesOf(catalog) : []
-    // The makers are looked for in every provider, active or not; the price of the provider of the step stays in `prices` alone.
-    const makers = wantPrices && deps.sellers ? pricesOf(deps.sellers()) : []
-    const prices = list.length > 0 || makers.length > 0 ? priceIndex(list, makers) : undefined
+    // The makers are looked for in every provider, active or not; the price of the provider of the step stays in `prices` alone. A read of the providers that fails is a read that answers nothing.
+    let raw: unknown[] = []
+    if (wantPrices && deps.sellers) { try { raw = deps.sellers() } catch { raw = [] } }
+    const makers = pricesOf(raw)
+    const prices = list.length > 0 ? priceIndex(list, makers) : undefined
     const result = compute(rows, effective, to, { sources: true, session: rows.session, prices })
     if (wantPrices && !prices) result.totals.cost = { unavailable: true } satisfies ListCost
     const slow = clock() - start > BUDGET_MS
