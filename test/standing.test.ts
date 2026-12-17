@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { rowKeyOf, standingCut, standingLabel, standingMeasured, standingNote, standingOf, standingPriceNote, standingSamples, standingSkillsNote, type ContextPart, type ContextUsage, type RowKey, type SkillEntry, type Standing, type StandingSample } from "../src/tui/standing"
-import type { Share } from "../src/shared/contract"
+import type { Share, StandingInfo } from "../src/shared/contract"
 
 const part = (label: string, source: string, tokens: number): ContextPart => ({ label, source, tokens })
 const usage = (source: string, system?: ContextPart[], tools?: ContextPart[]): ContextUsage => ({ prompt: { source, system, tools } })
@@ -137,81 +137,56 @@ describe("standing", () => {
 })
 
 describe("the band at the cached and the uncached price", () => {
-  const price = (model: string, input: number, cacheRead: number) => ({ model, input, cacheRead })
-  const A: StandingSample = { agent: "orchestrator", sessionId: "ses_a", steps: 3, price: price("glm-5.4#max", 1, 0.1) }
-  const B: StandingSample = { agent: "build", sessionId: "ses_b", steps: 1, price: price("glm-5.3-flash", 0.5, 0.05) }
+  const price = (input: number, cacheRead: number) => ({ input, cacheRead })
+  const A: StandingSample = { agent: "orchestrator", sessionId: "ses_a", steps: 3 }
+  const B: StandingSample = { agent: "build", sessionId: "ses_b", steps: 1 }
   const usageA = usage("live", [part("Agent prompt: orchestrator", "agent/orchestrator", 100), part("/home/u/code/alpha/AGENTS.md", "core/instructions", 200)], [part("shell", "tool/shell", 300)])
   const usageB = usage("live", [part("Agent prompt: build", "agent/build", 50), part("/home/u/code/alpha/AGENTS.md", "core/instructions", 200)])
+  const glm = { target: 10_000, model: "glm-5.4#max", price: price(1, 0.1) }
 
-  it("prices a row by the samples that carry it, each weighing by its steps", () => {
-    const s = standingOf([A, B], [usageA, usageB], 4)
+  it("prices every row, every item and the band at the one price, each sample weighing by its steps", () => {
+    const s = standingOf([A, B], [usageA, usageB], 4, [], glm)
     const instructions = rowOf(s, "instructions")
     expect(instructions.perRequest).toBe(200)
-    expect(instructions.cached).toBeCloseTo(17.5e-6, 12)
-    expect(instructions.uncached).toBeCloseTo(175e-6, 12)
+    expect(instructions.cached).toBeCloseTo(20e-6, 12)
+    expect(instructions.uncached).toBeCloseTo(200e-6, 12)
     expect(instructions.names[0].steps).toBe(4)
-    expect(instructions.names[0].cached).toBeCloseTo(17.5e-6, 12)
+    expect(instructions.names[0].cached).toBeCloseTo(20e-6, 12)
     expect(rowOf(s, "agent").perRequest).toBe(87.5)
-    expect(rowOf(s, "agent").cached).toBeCloseTo(8.125e-6, 12)
-    expect(rowOf(s, "agent").uncached).toBeCloseTo(81.25e-6, 12)
+    expect(rowOf(s, "agent").cached).toBeCloseTo(8.75e-6, 12)
+    expect(rowOf(s, "tools").perRequest).toBe(225)
     expect(rowOf(s, "tools").cached).toBeCloseTo(22.5e-6, 12)
-    expect(rowOf(s, "tools").names[0].cached).toBeCloseTo(30e-6, 12)     // an item of tools is the lead sample's
-    expect(rowOf(s, "tools").names[0].uncached).toBeCloseTo(300e-6, 12)
+    expect(rowOf(s, "tools").names[0].cached).toBeCloseTo(30e-6, 12)     // an item of tools is the lead sample's: 300 tokens
     expect(s.perRequest).toBe(512.5)
-    expect(s.cached).toBeCloseTo(48.125e-6, 12)
-    expect(s.uncached).toBeCloseTo(481.25e-6, 12)
-    expect(s.priced).toEqual([{ agent: "orchestrator", model: "glm-5.4#max" }, { agent: "build", model: "glm-5.3-flash" }])
-    expect(s.unpriced).toEqual([])
+    expect(s.cached).toBeCloseTo(51.25e-6, 12)
+    expect(s.uncached).toBeCloseTo(512.5e-6, 12)
+    expect(s.model).toBe("glm-5.4#max")
+    expect(s.price).toEqual(price(1, 0.1))
   })
-  it("leaves without dollars what a sample without a price carries, and names its agent", () => {
-    const s = standingOf([A, { ...B, price: undefined }], [usageA, usageB], 4)
-    expect(rowOf(s, "instructions").cached).toBeUndefined()
-    expect(rowOf(s, "instructions").perRequest).toBe(200)
-    expect(rowOf(s, "agent").uncached).toBeUndefined()
-    expect(s.cached).toBeUndefined()
-    expect(rowOf(s, "tools").cached).toBeCloseTo(22.5e-6, 12)             // carried by the priced sample alone
-    expect(s.priced).toEqual([{ agent: "orchestrator", model: "glm-5.4#max" }])
-    expect(s.unpriced).toEqual(["build"])
+  it("shows no dollar without a price, and keeps the model", () => {
+    for (const info of [{ target: 10_000, model: "old#max" }, undefined]) {
+      const s = standingOf([A, B], [usageA, usageB], 4, [], info)
+      expect(rowOf(s, "instructions").perRequest).toBe(200)
+      expect(rowOf(s, "instructions").cached).toBeUndefined()
+      expect(rowOf(s, "tools").names[0].uncached).toBeUndefined()
+      expect(s.cached).toBeUndefined()
+    }
+    expect(standingOf([A], [usageA], 3, [], { target: 10_000, model: "old#max" }).model).toBe("old#max")
   })
-  it("says which model priced each agent, and who has no price", () => {
-    expect(standingPriceNote(standingOf([A, B], [usageA, usageB], 4))).toBe("Priced at glm-5.4#max and glm-5.3-flash at list price.")
-    expect(standingPriceNote(standingOf([A, { ...B, price: undefined }], [usageA, usageB], 4))).toBe("Priced at glm-5.4#max at list price; build has no price.")
-    expect(standingPriceNote(standingOf([{ ...A, price: undefined }, { ...B, price: undefined }], [usageA, usageB], 4))).toBe("No model of the agents measured has a price.")
-    expect(standingPriceNote(standingOf([], [], 0))).toBeUndefined()
+  it("names the model that priced the band, and says when it has no price", () => {
+    expect(standingPriceNote(standingOf([A, B], [usageA, usageB], 4, [], glm))).toBe("Priced at glm-5.4#max at list price.")
+    expect(standingPriceNote(standingOf([A, B], [usageA, usageB], 4, [], { target: 10_000, model: "old#max" }))).toBe("old#max has no price.")
+    expect(standingPriceNote(standingOf([A], [usageA], 3))).toBeUndefined()
+    expect(standingPriceNote(standingOf([], [], 0, [], glm))).toBeUndefined()
   })
   it("says what cutting the heaviest file of instructions to the target would save, and nothing under the target or without a price", () => {
-    const big = { ...A, steps: 3_000, price: price("glm-5.4#max", 1, 0.01) }
+    const big = { ...A, steps: 3_000 }
     const heavy = usage("estimated", [part("/home/u/code/alpha/AGENTS.md", "core/instructions", 24_000)])
-    expect(standingCut(standingOf([big], [heavy], 3_000), 10_000)).toBe("at 10k: about 42M tokens less carried in the period, $0.42 at the cached price")
-    expect(standingCut(standingOf([big], [{ ...heavy, prompt: { ...heavy.prompt, source: "live" } }], 3_000), 10_000)).toBe("at 10k: 42M tokens less carried in the period, $0.42 at the cached price")
-    expect(standingCut(standingOf([A], [usageA], 3), 10_000)).toBeUndefined()
-    expect(standingCut(standingOf([{ ...big, price: undefined }], [heavy], 3_000), 10_000)).toBeUndefined()
-  })
-  it("carries the price of a row into its sample", () => {
-    const row = (key: string, steps: number): Share => ({ key, sessions: 1, steps, tokens: { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 }, share: 0, sample: `ses_${key}`, samplePrice: { model: "m", input: 1, cacheRead: 0.1 } })
-    expect(standingSamples([row("a", 3)])[0].price).toEqual({ model: "m", input: 1, cacheRead: 0.1 })
-  })
-  it("prices the cut at the samples that carry the file, whoever else was measured", () => {
-    const carrier = { ...A, steps: 3_000, price: price("glm-5.4#max", 1, 0.1) }
-    const other = { agent: "build", sessionId: "ses_b", steps: 1_000 }
-    const heavy = usage("estimated", [part("/home/u/code/alpha/AGENTS.md", "core/instructions", 24_000)])
-    const thin = usage("live", [part("Agent prompt: build", "agent/build", 50)])
-    expect(standingCut(standingOf([carrier, other], [heavy, thin], 4_000), 10_000)).toBe("at 10k: about 42M tokens less carried in the period, $4.20 at the cached price")
-  })
-  it("names each model once in the note, whoever shares it", () => {
-    expect(standingPriceNote(standingOf([A, { ...B, price: A.price }], [usageA, usageB], 4))).toBe("Priced at glm-5.4#max at list price.")
-  })
-  it("counts the steps of a sample once in an item, whatever the number of its parts of one label", () => {
-    const twice = usage("live", [part("/home/u/code/alpha/AGENTS.md", "core/instructions", 12_000), part("/home/u/code/alpha/AGENTS.md", "core/cwd-instructions", 12_000)])
-    const item = rowOf(standingOf([{ ...A, steps: 30 }], [twice], 30), "instructions").names[0]
-    expect(item.steps).toBe(30)
-    expect(item.tokens).toBe(720_000)
-  })
-  it("shows no dollars in an item of tools when its row shows none", () => {
-    const s = standingOf([A, { ...B, price: undefined }], [usageA, usage("live", [], [part("shell", "tool/shell", 100)])], 4)
-    expect(rowOf(s, "tools").cached).toBeUndefined()
-    expect(rowOf(s, "tools").names[0].cached).toBeUndefined()
-    expect(rowOf(s, "tools").names[0].tokens).toBe(300)             // the lead sample's, as today
+    const at = (info: StandingInfo | undefined) => standingCut(standingOf([big], [heavy], 3_000, [], info), 10_000)
+    expect(at({ target: 10_000, model: "glm-5.4#max", price: price(1, 0.01) })).toBe("at 10k: about 42M tokens less carried in the period, $0.42 at the cached price")
+    expect(standingCut(standingOf([big], [{ ...heavy, prompt: { ...heavy.prompt, source: "live" } }], 3_000, [], { target: 10_000, model: "m", price: price(1, 0.01) }), 10_000)).toBe("at 10k: 42M tokens less carried in the period, $0.42 at the cached price")
+    expect(at({ target: 10_000, model: "old#max" })).toBeUndefined()
+    expect(standingCut(standingOf([A], [usageA], 3, [], glm), 10_000)).toBeUndefined()                 // 200 tokens: under the target
   })
 })
 
@@ -246,9 +221,9 @@ describe("the split of the skills row", () => {
     expect(row.count).toBe(2)
   })
   it("prices the split: the row like any row, each skill its share of the row", () => {
-    const priced: StandingSample = { agent: "build", sessionId: "ses_b", steps: 1, price: { model: "m", input: 1, cacheRead: 0.1 } }
+    const info: StandingInfo = { target: 10_000, model: "m", price: { input: 1, cacheRead: 0.1 } }
     const skills = [skill("alpha", "Alpha", "a".repeat(100)), skill("beta", "Beta", "b".repeat(200))]
-    const s = standingOf([priced], [usage(400)], 1, skills)
+    const s = standingOf([B], [usage(400)], 1, skills, info)
     const row = s.rows.find((r) => r.key === "skills")!
     // weights 195, 293 + 433 of preamble = 921 chars; 400 tokens over the one step at 0.1 and 1 per million
     expect(s.cached).toBeCloseTo(40e-6, 12)

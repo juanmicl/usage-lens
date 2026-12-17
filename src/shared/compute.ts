@@ -1,6 +1,6 @@
 // The computation: loaded rows in, report out (spec 5, Computation). Pure: no I/O and
 // no clock, the caller passes `now`. Steps arrive already filtered by time.
-import { PERIOD_MS, STANDING_TARGET, type ListCost, type Report, type ReportPeriod, type ReportSession, type SamplePrice, type Share, type SourceRow, type Tokens, type Totals } from "./contract"
+import { PERIOD_MS, STANDING_TARGET, type ListCost, type Report, type ReportPeriod, type ReportSession, type Share, type SourceRow, type StandingInfo, type Tokens, type Totals } from "./contract"
 import { recommend, type RecommendStats } from "./recommend"
 import { baseCost, costAt, priceOf, type PriceLookup } from "./price"
 
@@ -190,20 +190,19 @@ function priceSteps(steps: StepRow[], prices: PriceLookup): { usd: Map<StepRow, 
   return { usd, read }
 }
 
-// The price of the steps of a session for one agent (issue #8): the model with
-// the most steps among those; of a tie, the one with the most tokens, then the
-// smaller provider and model — two providers of one name are two models. Its
-// base rate, for the system prompt pays no tier by size. Without a price for
-// that model, nothing.
-function samplePriceOf(steps: StepRow[], agent: string, sample: string, prices: PriceLookup): SamplePrice | undefined {
+// The one model that prices the band (issue #8, as amended on 2026-12-17):
+// over every step of the report, the model with the most steps; of a tie, the
+// one with the most tokens, then the smaller provider and model — two
+// providers of one name are two models. Its base rate, for the system prompt
+// pays no tier by size. Without a step, the model is empty; without a price
+// for it, or with the prices off, the report carries the model alone.
+function standingInfoOf(steps: StepRow[], target: number, prices?: PriceLookup): StandingInfo {
   const acc = new Map<string, { provider: string; model: string; steps: number; tokens: number }>()
   for (const st of steps) {
-    if (st.agent !== agent || st.sessionId !== sample) continue
     const key = `${st.provider}\u0000${st.model}`
-    const a = acc.get(key) ?? { provider: st.provider, model: st.model, steps: 0, tokens: 0 }
-    a.steps += 1
-    a.tokens += sumTokens(st.tokens)
-    acc.set(key, a)
+    const a = acc.get(key)
+    if (a) { a.steps += 1; a.tokens += sumTokens(st.tokens) }
+    else acc.set(key, { provider: st.provider, model: st.model, steps: 1, tokens: sumTokens(st.tokens) })
   }
   let best: { provider: string; model: string; steps: number; tokens: number } | undefined
   let bestKey = ""
@@ -213,11 +212,10 @@ function samplePriceOf(steps: StepRow[], agent: string, sample: string, prices: 
       bestKey = key
     }
   }
-  if (!best) return undefined
-  const costs = prices(best.provider, best.model)
+  if (!best) return { target, model: "" }
+  const costs = prices?.(best.provider, best.model)
   const cost = costs ? baseCost(costs) : undefined
-  if (!cost) return undefined
-  return { model: best.model, input: cost.input, cacheRead: cost.cacheRead }
+  return { target, model: best.model, ...(cost ? { price: { input: cost.input, cacheRead: cost.cacheRead } } : {}) }
 }
 
 // The bound of the source attribution, as step-item pairs of a period:
@@ -388,13 +386,6 @@ export function compute(rows: Rows, period: ReportPeriod, now: number, options: 
   }
   const recommendations = recommend(stats)
   const byAgent = shareTable(rows.steps, (st) => st.agent, periodTokens, priced?.usd)
-  // The price of each sample sits on the rows by agent only (issue #8): the terminal multiplies the band by it.
-  if (options.prices) {
-    for (const a of byAgent) {
-      const price = samplePriceOf(rows.steps, a.key, a.sample, options.prices)
-      if (price) a.samplePrice = price
-    }
-  }
   return {
     period,
     from,
@@ -406,7 +397,7 @@ export function compute(rows: Rows, period: ReportPeriod, now: number, options: 
     conversations: conversationsOf(rows, roots, stepSessions, periodTokens, priced?.usd),
     sources: options.sources && !bounded ? { truncated: true } : sources,
     fixedCost,
-    standing: { target: options.standingTarget ?? STANDING_TARGET },
+    standing: standingInfoOf(rows.steps, options.standingTarget ?? STANDING_TARGET, options.prices),
     recommendations,
     ...(options.session ? { session: options.session } : {}),
   }
