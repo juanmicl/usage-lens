@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest"
-import { rowKeyOf, standingLabel, standingMeasured, standingNote, standingOf, standingSamples, standingSkillsNote, type ContextPart, type ContextUsage, type RowKey, type SkillEntry, type Standing, type StandingSample } from "../src/tui/standing"
+import { rowKeyOf, standingCut, standingLabel, standingMeasured, standingNote, standingOf, standingPriceNote, standingSamples, standingSkillsNote, type ContextPart, type ContextUsage, type RowKey, type SkillEntry, type Standing, type StandingSample } from "../src/tui/standing"
 import type { Share } from "../src/shared/contract"
 
+const part = (label: string, source: string, tokens: number): ContextPart => ({ label, source, tokens })
+const usage = (source: string, system?: ContextPart[], tools?: ContextPart[]): ContextUsage => ({ prompt: { source, system, tools } })
+const rowOf = (s: Standing, key: RowKey) => s.rows.find((r) => r.key === key)!
+
 describe("standing", () => {
-  const part = (label: string, source: string, tokens: number): ContextPart => ({ label, source, tokens })
-  const usage = (source: string, system?: ContextPart[], tools?: ContextPart[]): ContextUsage => ({ prompt: { source, system, tools } })
   const A: StandingSample = { agent: "orchestrator", sessionId: "ses_a", steps: 3 }
   const B: StandingSample = { agent: "build", sessionId: "ses_b", steps: 1 }
   const usageA = usage("live", [
@@ -16,7 +18,6 @@ describe("standing", () => {
     part("Agent prompt: build", "agent/build", 20),
     part("skill-guidance", "core/skill-guidance", 5),
   ], [part("read", "tool/read", 10), part("grep", "tool/grep", 20)])
-  const rowOf = (s: Standing, key: RowKey) => s.rows.find((r) => r.key === key)!
 
   it("is measured inside a session only: the report of all sessions carries no session", () => {
     expect(standingMeasured({})).toBe(false)
@@ -79,7 +80,7 @@ describe("standing", () => {
     const file = part("/home/u/code/alpha/AGENTS.md", "core/instructions", 100)
     const s = standingOf([A, B], [usage("live", [file], []), usage("live", [{ ...file, tokens: 40 }], [])], 10)
     // A weighs 3 steps, B one: 300 + 40
-    expect(rowOf(s, "instructions").names).toEqual([{ label: "/home/u/code/alpha/AGENTS.md", tokens: 340 }])
+    expect(rowOf(s, "instructions").names).toEqual([{ label: "/home/u/code/alpha/AGENTS.md", tokens: 340, steps: 4 }])
   })
   it("orders rows of the same weight in the order of the band", () => {
     const s = standingOf([A], [usage("live", [part("Agent prompt: a", "agent/a", 100), part("/home/u/code/alpha/AGENTS.md", "core/instructions", 100)], [])], 3)
@@ -132,6 +133,63 @@ describe("standing", () => {
     expect(standingLabel("tools", "shell", true)).toBe("shell")
     expect(standingLabel("codemode", "codemode", true)).toBe("codemode")
     expect(standingLabel("other", "environment", true)).toBe("environment")
+  })
+})
+
+describe("the band at the cached and the uncached price", () => {
+  const price = (model: string, input: number, cacheRead: number) => ({ model, input, cacheRead })
+  const A: StandingSample = { agent: "orchestrator", sessionId: "ses_a", steps: 3, price: price("glm-5.4#max", 1, 0.1) }
+  const B: StandingSample = { agent: "build", sessionId: "ses_b", steps: 1, price: price("glm-5.3-flash", 0.5, 0.05) }
+  const usageA = usage("live", [part("Agent prompt: orchestrator", "agent/orchestrator", 100), part("/home/u/code/alpha/AGENTS.md", "core/instructions", 200)], [part("shell", "tool/shell", 300)])
+  const usageB = usage("live", [part("Agent prompt: build", "agent/build", 50), part("/home/u/code/alpha/AGENTS.md", "core/instructions", 200)])
+
+  it("prices a row by the samples that carry it, each weighing by its steps", () => {
+    const s = standingOf([A, B], [usageA, usageB], 4)
+    const instructions = rowOf(s, "instructions")
+    expect(instructions.perRequest).toBe(200)
+    expect(instructions.cached).toBeCloseTo(17.5e-6, 12)
+    expect(instructions.uncached).toBeCloseTo(175e-6, 12)
+    expect(instructions.names[0].steps).toBe(4)
+    expect(instructions.names[0].cached).toBeCloseTo(17.5e-6, 12)
+    expect(rowOf(s, "agent").perRequest).toBe(87.5)
+    expect(rowOf(s, "agent").cached).toBeCloseTo(8.125e-6, 12)
+    expect(rowOf(s, "agent").uncached).toBeCloseTo(81.25e-6, 12)
+    expect(rowOf(s, "tools").cached).toBeCloseTo(22.5e-6, 12)
+    expect(rowOf(s, "tools").names[0].cached).toBeCloseTo(30e-6, 12)     // an item of tools is the lead sample's
+    expect(rowOf(s, "tools").names[0].uncached).toBeCloseTo(300e-6, 12)
+    expect(s.perRequest).toBe(512.5)
+    expect(s.cached).toBeCloseTo(48.125e-6, 12)
+    expect(s.uncached).toBeCloseTo(481.25e-6, 12)
+    expect(s.priced).toEqual([{ agent: "orchestrator", model: "glm-5.4#max" }, { agent: "build", model: "glm-5.3-flash" }])
+    expect(s.unpriced).toEqual([])
+  })
+  it("leaves without dollars what a sample without a price carries, and names its agent", () => {
+    const s = standingOf([A, { ...B, price: undefined }], [usageA, usageB], 4)
+    expect(rowOf(s, "instructions").cached).toBeUndefined()
+    expect(rowOf(s, "instructions").perRequest).toBe(200)
+    expect(rowOf(s, "agent").uncached).toBeUndefined()
+    expect(s.cached).toBeUndefined()
+    expect(rowOf(s, "tools").cached).toBeCloseTo(22.5e-6, 12)             // carried by the priced sample alone
+    expect(s.priced).toEqual([{ agent: "orchestrator", model: "glm-5.4#max" }])
+    expect(s.unpriced).toEqual(["build"])
+  })
+  it("says which model priced each agent, and who has no price", () => {
+    expect(standingPriceNote(standingOf([A, B], [usageA, usageB], 4))).toBe("Priced at glm-5.4#max and glm-5.3-flash at list price.")
+    expect(standingPriceNote(standingOf([A, { ...B, price: undefined }], [usageA, usageB], 4))).toBe("Priced at glm-5.4#max at list price; build has no price.")
+    expect(standingPriceNote(standingOf([{ ...A, price: undefined }, { ...B, price: undefined }], [usageA, usageB], 4))).toBe("No model of the agents measured has a price.")
+    expect(standingPriceNote(standingOf([], [], 0))).toBeUndefined()
+  })
+  it("says what cutting the heaviest file of instructions to the target would save, and nothing under the target or without a price", () => {
+    const big = { ...A, steps: 3_000, price: price("glm-5.4#max", 1, 0.01) }
+    const heavy = usage("estimated", [part("/home/u/code/alpha/AGENTS.md", "core/instructions", 24_000)])
+    expect(standingCut(standingOf([big], [heavy], 3_000), 10_000)).toBe("at 10k: about 42M tokens less carried in the period, $0.42 at the cached price")
+    expect(standingCut(standingOf([big], [{ ...heavy, prompt: { ...heavy.prompt, source: "live" } }], 3_000), 10_000)).toBe("at 10k: 42M tokens less carried in the period, $0.42 at the cached price")
+    expect(standingCut(standingOf([A], [usageA], 3), 10_000)).toBeUndefined()
+    expect(standingCut(standingOf([{ ...big, price: undefined }], [heavy], 3_000), 10_000)).toBeUndefined()
+  })
+  it("carries the price of a row into its sample", () => {
+    const row = (key: string, steps: number): Share => ({ key, sessions: 1, steps, tokens: { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 }, share: 0, sample: `ses_${key}`, samplePrice: { model: "m", input: 1, cacheRead: 0.1 } })
+    expect(standingSamples([row("a", 3)])[0].price).toEqual({ model: "m", input: 1, cacheRead: 0.1 })
   })
 })
 

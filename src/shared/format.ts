@@ -33,6 +33,14 @@ export function fmtUsd(n: number): string {
   return "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
+/** Dollars fine: what `fmtUsd` writes from ten cents on; under it and from a hundredth of a cent, four decimals ("$0.0032"); under that, "<$0.0001" above zero and "$0.0000" at zero. */
+export function fmtUsdFine(n: number): string {
+  if (n >= 0.1) return fmtUsd(n)
+  if (!(n > 0)) return "$0.0000"
+  if (n < 0.0001) return "<$0.0001"
+  return "$" + n.toFixed(4)
+}
+
 /** Stable anonymous label: FNV-1a of the id as six hex digits, "conv #a1b2c3". */
 export function hiddenName(prefix: string, id: string): string {
   let hash = 0x811c9dc5
