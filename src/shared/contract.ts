@@ -29,6 +29,9 @@ export type Tokens = {
   cacheWrite: number
 }
 
+/** A price at the base rate: dollars per million tokens. */
+export type SamplePrice = { input: number; cacheRead: number }
+
 export type Share = {
   key: string
   sessions: number
@@ -71,6 +74,12 @@ export type ListCost = { usd: number; unpriced: number } | { unavailable: true }
 
 export type ErrorCode = "db_not_found" | "db_schema_changed" | "too_slow"
 
+// The default of the setting `standing.target` (spec 8): the tokens to which the heaviest file of instructions is cut in the band.
+export const STANDING_TARGET = 10_000
+
+/** What the band of the standing cost needs, carried by the report (spec 5, amended): the target of the cut, and the one model that prices it — the one the steps of the report used the most, as the page names it — with its base rate when it has one and the prices are on. */
+export type StandingInfo = { target: number; model: string; price?: SamplePrice }
+
 export type Report = {
   period: ReportPeriod
   from: number // milliseconds, inclusive
@@ -93,6 +102,7 @@ export type Report = {
   }[] // the five largest
   sources: SourceRow[] | { truncated: true }
   fixedCost: { agent: string; median: number; samples: number }[]
+  standing: StandingInfo // the target of the cut and the one model that prices the band, with its base rate when it has one; the target is the setting, 10 000 by default
   recommendations: Recommendation[]
 }
 

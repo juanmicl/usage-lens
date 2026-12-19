@@ -3,16 +3,17 @@
 // Three states, one of which holds the report. That block is keyed on the
 // report: a new one draws it again. A hidden name, a recalculation under way
 // and a change of theme are written in place; a change of width redraws the
-// columns when their number or the cells of a bar changes, and nothing else.
+// columns when their number or the cells of a bar changes, and draws the
+// table of the band again when its columns of dollars come or go.
 import type { BoxRenderable, RGBA, ScrollBoxRenderable } from "@opentui/core"
 import type { Plugin } from "@opencode/plugin/tui"
 import { useTerminalDimensions } from "@opentui/solid"
 import { Index, Match, Show, Switch, batch, createMemo, createSignal, onCleanup, onMount, type JSX } from "solid-js"
-import { PERIODS, SESSION_PERIODS, type Recommendation, type Report, type ReportPeriod, type ReportSession, type Share, type Tokens } from "../shared/contract"
+import { PERIODS, SESSION_PERIODS, type ListCost, type Recommendation, type Report, type ReportPeriod, type ReportSession, type Share, type Tokens } from "../shared/contract"
 import { fmt, pct } from "../shared/format"
 import { createLens, errorCode } from "./client"
-import { standingLabel, standingMeasured, standingNote, standingOf, standingSamples, standingSkillsNote, STANDING_ROW_NAMES, type Standing, type StandingRow } from "./standing"
-import { barText, colorIndex, costNote, costParts, cutEnd, errorText, formatRange, helpGroups, huePlaces, layoutFor, nextPeriod, priceCells, PRICE_HEAD, priceRoom, shadeOf, stackedWidths, visibleProject, visibleTitle, type HelpGroup, type Layout } from "./view"
+import { standingCut, standingLabel, standingMeasured, standingNote, standingOf, standingPriceNote, standingSamples, standingSkillsNote, STANDING_ROW_NAMES, type Standing, type StandingName, type StandingRow } from "./standing"
+import { barText, clauses, colorIndex, costNote, costParts, cutEnd, errorText, formatRange, helpGroups, huePlaces, layoutFor, nextPeriod, priceCells, PRICE_HEAD, priceRoom, reportPriced, shadeOf, stackedWidths, standingColumns, standingDollars, standingPrice, visibleProject, visibleTitle, type HelpGroup, type Layout } from "./view"
 
 type TuiContext = Plugin.Context
 type Theme = TuiContext["theme"]
@@ -81,6 +82,18 @@ function Line(props: { p: () => Palette; parts: Part[]; wrap?: boolean }) {
   )
 }
 
+/** A sentence in its clauses, each a muted run. */
+const mutedClauses = (text: string): Part[][] => clauses(text).map((clause): Part[] => [[clause, "muted"]])
+
+/** Runs of text side by side, each whole on a line of the terminal; where one does not fit beside the others, it starts the line under, at the same indent. Only a run wider than the line itself wraps, by words: a dollar is never parted from its words, and nothing is cut. */
+function Segments(props: { p: () => Palette; segments: Part[][]; indent?: number }) {
+  return (
+    <box flexDirection="row" flexWrap="wrap" columnGap={1} {...(props.indent ? { paddingLeft: props.indent } : {})}>
+      <Index each={props.segments}>{(segment) => <box flexShrink={1}><Line p={props.p} wrap parts={segment()} /></box>}</Index>
+    </box>
+  )
+}
+
 /** The title of the page, and the period switcher at the other end of the line: the segments for the active scope, the one in use drawn inside out. */
 function TitleRow(props: { p: () => Palette; period: ReportPeriod; inSession: boolean; session?: ReportSession; hidden?: boolean }) {
   const off = () => ({ fg: props.p().muted })
@@ -122,8 +135,9 @@ function Section(props: { p: () => Palette; title: string; children: JSX.Element
 }
 
 // One row of a table: a name, its figures, optional share bar (0 to 1), optional color key when display text differs, and optional nested breakdown rows.
-type ChildRow = { name: string; figures: string[] }
-type Row = { name: string; figures: string[]; part?: number; colorKey?: string; children?: ChildRow[] }
+// `under`: muted lines under the row or the item, each one step in from it.
+type ChildRow = { name: string; figures: string[]; under?: string[] }
+type Row = { name: string; figures: string[]; part?: number; colorKey?: string; children?: ChildRow[]; under?: string[] }
 
 // The width of each column of figures of a table: its heading, or its widest cell across rows and nested children. The name takes what they leave.
 const widths = (head: string[], rows: Row[]) =>
@@ -196,15 +210,15 @@ function Table(props: { p: () => Palette; head: string[]; rows: Row[]; empty: st
       </box>
     )
   }
+  const under = (lines: string[] | undefined, indent: number) => lines?.map((text) => <Segments p={props.p} segments={mutedClauses(text)} indent={indent} />)
   const entry = (r: Row) => {
     const head = line(r.name, r.figures, r.part, "base", r.colorKey ?? r.name)
-    if (!r.children || r.children.length === 0) return head
-    return (
-      <box flexDirection="column">
-        {head}
-        {r.children.map((c, i) => line(`${i === r.children!.length - 1 ? "└ " : "├ "}${c.name}`, c.figures, undefined, "muted", undefined, 2))}
-      </box>
-    )
+    const item = (c: ChildRow, i: number) => {
+      const one = line(`${i === r.children!.length - 1 ? "└ " : "├ "}${c.name}`, c.figures, undefined, "muted", undefined, 2)
+      return c.under ? <box flexDirection="column">{one}{under(c.under, 4)}</box> : one
+    }
+    const body = [...(under(r.under, 2) ?? []), ...(r.children ?? []).map(item)]
+    return body.length === 0 ? head : <box flexDirection="column">{head}{body}</box>
   }
   const body = props.rows.map(entry)
   return (
@@ -307,15 +321,23 @@ function Sources(props: { p: () => Palette; r: Report; cells: number }) {
 }
 
 const STANDING_HEAD = ["part", "per request", "in the period", "share"]
+const STANDING_DOLLARS = ["cached", "uncached"]
+// What draws the table of the band again: the names hidden or shown, and the columns of dollars standing or not. The key is never 0: a `Show` draws nothing for a falsy key.
+const STANDING_TABLE = 1
+const STANDING_HIDDEN = 2
+const STANDING_COLUMNS = 4
 
-const standingHero = (s: Standing): Part[] => {
+/** The line of the band in segments: the tokens of today, then what a request costs at both prices, which only a band whose model has a price carries. A segment never parts from its words where the line wraps. */
+const standingHero = (s: Standing): Part[][] => {
   const mark = s.estimated ? " ≈" : ""
-  return [
+  const tokens: Part[] = [
     [`${fmt(s.perRequest)}${mark}`, "bold"],
     [" tokens in every request · ", "muted"],
     [`${fmt(s.inPeriod)}${mark}`, "bold"],
     [" in the period", "muted"],
   ]
+  const price = standingPrice(s)
+  return price ? [tokens, [["· ", "muted"], [price[0]], [" at the cached price · ", "muted"], [price[1]], [" at the uncached price", "muted"]]] : [tokens]
 }
 
 /** Full-width stacked horizontal proportion bar: solid segments colored by each row's name, summing to the measured bar width. */
@@ -334,50 +356,67 @@ function StackedBar(props: { p: () => Palette; rows: Standing["rows"]; width: nu
   )
 }
 
-const standingChildren = (s: Standing, row: StandingRow, hidden: boolean, mark: string): ChildRow[] => {
+/** The items under a row. With `columns`, the dollars of an item stand in two cells at the end of its line; without, on a muted line under it, then `cut` under the first. The prompts of the agents show no dollars per request, as they show no tokens per request. */
+const standingChildren = (s: Standing, row: StandingRow, hidden: boolean, mark: string, columns: boolean, cut?: string): ChildRow[] => {
+  // The prompts of the agents show no figure per request: a blended average across agents would mislead.
+  const agents = row.key === "agent"
+  const priced = (name: string, figures: string[], n: { cached?: number; uncached?: number }): ChildRow => {
+    const dollars = standingDollars(n, columns, !agents)
+    return { name, figures: [...figures, ...(dollars.cells ?? [])], ...(dollars.under ? { under: [dollars.under] } : {}) }
+  }
+  const label = (n: StandingName) => standingLabel(row.key, n.label, hidden)
   let items: ChildRow[]
   if (row.key === "skills") {
     // The split shares out the row by the size of each catalog entry, not by a
     // measure of its own: every figure is an estimate, marked so whatever the
     // answer of OpenCode said.
-    items = row.names.map((n) => ({
-      name: standingLabel(row.key, n.label, hidden),
-      figures: [`${fmt(s.coveredSteps > 0 ? n.tokens / s.coveredSteps : 0)} ≈`, `${fmt(n.tokens)} ≈`, `${pct(s.inPeriod > 0 ? n.tokens / s.inPeriod : 0)} ≈`],
-    }))
+    items = row.names.map((n) => priced(label(n), [`${fmt(s.coveredSteps > 0 ? n.tokens / s.coveredSteps : 0)} ≈`, `${fmt(n.tokens)} ≈`, `${pct(s.inPeriod > 0 ? n.tokens / s.inPeriod : 0)} ≈`], n))
   } else if (row.key === "tools") {
-    items = row.names.map((n) => ({ name: standingLabel(row.key, n.label, hidden), figures: [`${fmt(n.tokens)}${mark}`, "", ""] }))
+    items = row.names.map((n) => priced(label(n), [`${fmt(n.tokens)}${mark}`, "", ""], n))
   } else {
-    items = row.names.map((n) => ({
-      name: standingLabel(row.key, n.label, hidden),
-      figures: [
-        // Agent prompts differ per agent, so a blended per-request average across all steps would mislead.
-        row.key === "agent" ? "" : `${fmt(s.coveredSteps > 0 ? n.tokens / s.coveredSteps : 0)}${mark}`,
-        `${fmt(n.tokens)}${mark}`,
-        pct(s.inPeriod > 0 ? n.tokens / s.inPeriod : 0),
-      ],
-    }))
+    items = row.names.map((n) =>
+      priced(
+        label(n),
+        [
+          // Agent prompts differ per agent, so a blended per-request average across all steps would mislead.
+          agents ? "" : `${fmt(s.coveredSteps > 0 ? n.tokens / s.coveredSteps : 0)}${mark}`,
+          `${fmt(n.tokens)}${mark}`,
+          pct(s.inPeriod > 0 ? n.tokens / s.inPeriod : 0),
+        ],
+        n,
+      ),
+    )
   }
+  if (cut) items[0] = { ...items[0], under: [...(items[0].under ?? []), cut] }
   // `count` is the whole for tools and skills; a row of labels says with `more` what it leaves out.
   const extra = row.count !== undefined ? row.count - row.names.length : row.more ?? 0
-  if (extra > 0) items.push({ name: `+${extra} more`, figures: ["", "", ""] })
+  if (extra > 0) items.push(priced(`+${extra} more`, ["", "", ""], {}))
   return items
 }
 
-/** What every request carries, measured by OpenCode on one session per agent: `null` while it is measured. */
-function StandingSection(props: { p: () => Palette; s: Standing | null; hidden: boolean; width: number }) {
-  const rows = (hidden: boolean): Row[] => {
-    const s = props.s
+/** What every request carries, measured by OpenCode on one session per agent: `null` while it is measured. `cost` tells whether the report priced anything. */
+function StandingSection(props: { p: () => Palette; s: Standing | null; hidden: boolean; width: number; target: number; cost: ListCost | undefined }) {
+  /** The table of the band; `columns` says where the dollars of a row stand. */
+  const table = (s: Standing | null, hidden: boolean, columns: boolean): Row[] => {
     if (!s) return []
     const mark = s.estimated ? " ≈" : ""
-    return s.rows.map((row) => ({
-      name: row.count !== undefined ? `${row.name} (${row.count})` : row.name,
-      // The color is looked up by `row.name` ("Tools"), not "Tools (13)": the same key as its segment in the StackedBar.
-      colorKey: row.name,
-      figures: [`${fmt(row.perRequest)}${mark}`, `${fmt(row.inPeriod)}${mark}`, pct(row.part)],
-      part: row.part,
-      children: standingChildren(s, row, hidden, mark),
-    }))
+    return s.rows.map((row) => {
+      const dollars = standingDollars(row, columns)
+      return {
+        name: row.count !== undefined ? `${row.name} (${row.count})` : row.name,
+        // The color is looked up by `row.name` ("Tools"), not "Tools (13)": the same key as its segment in the StackedBar.
+        colorKey: row.name,
+        figures: [`${fmt(row.perRequest)}${mark}`, `${fmt(row.inPeriod)}${mark}`, pct(row.part), ...(dollars.cells ?? [])],
+        part: row.part,
+        ...(dollars.under ? { under: [dollars.under] } : {}),
+        children: standingChildren(s, row, hidden, mark, columns, row.key === "instructions" ? standingCut(s, props.target) : undefined),
+      }
+    })
   }
+  // The page hands its width down when the layout changes, and then only: the band reads its own where it is laid out, one frame late, as the bar above the table does.
+  const [room, setRoom] = createSignal<number | undefined>(undefined)
+  /** Whether the two columns of dollars stand in the rows: `standingColumns` of view.ts, on the cells of the table and the gap of two it draws with. */
+  const withColumns = (s: Standing | null): boolean => (s ? standingColumns(s, room() ?? props.width, widths([...STANDING_HEAD, ...STANDING_DOLLARS], table(s, false, true)), 2) : false)
   return (
     <Section p={props.p} title="What every request carries">
       {props.s === null ? (
@@ -385,15 +424,19 @@ function StandingSection(props: { p: () => Palette; s: Standing | null; hidden: 
       ) : props.s.rows.length === 0 ? (
         <Line p={props.p} parts={[[props.s.totalSteps === 0 ? "No steps in this period." : "Not available on this version of OpenCode.", "muted"]]} />
       ) : (
-        <box flexDirection="column" rowGap={1}>
+        <box flexDirection="column" rowGap={1} onSizeChange={function (this: BoxRenderable) { setRoom(this.width) }}>
           <box flexDirection="column">
-            <Line p={props.p} wrap parts={standingHero(props.s)} />
+            <Segments p={props.p} segments={standingHero(props.s)} />
             <Line p={props.p} wrap parts={[[standingNote(props.s), "muted"]]} />
+            {/* With the prices off, or the catalog silent, the header says it: the band is the band of today. */}
+            <Show when={reportPriced(props.cost) ? standingPriceNote(props.s) : undefined} keyed>
+              {(note: string) => <Segments p={props.p} segments={mutedClauses(note)} />}
+            </Show>
           </box>
           <StackedBar p={props.p} rows={props.s.rows} width={props.width} />
-          {/* Drawn again when `h` is pressed, for the nested rows name the files: six rows are cheaper to draw again than to measure again. */}
-          <Show when={props.hidden ? "hidden" : "shown"} keyed>
-            {(mode: string) => <Table p={props.p} head={STANDING_HEAD} rows={rows(mode === "hidden")} rowGap={1} color={standingColorOf} empty="" />}
+          {/* Drawn again when `h` is pressed, for the nested rows name the files, and when the columns of dollars come or go: six rows are cheaper to draw again than to measure again. */}
+          <Show when={STANDING_TABLE | (props.hidden ? STANDING_HIDDEN : 0) | (withColumns(props.s) ? STANDING_COLUMNS : 0)} keyed>
+            {(state: number) => <Table p={props.p} head={state & STANDING_COLUMNS ? [...STANDING_HEAD, ...STANDING_DOLLARS] : STANDING_HEAD} rows={table(props.s, (state & STANDING_HIDDEN) > 0, (state & STANDING_COLUMNS) > 0)} rowGap={1} color={standingColorOf} empty="" />}
           </Show>
           <Show when={standingSkillsNote(props.s)} keyed>
             {(note: string) => <Line p={props.p} wrap parts={[[note, "muted"]]} />}
@@ -453,7 +496,7 @@ function OneColumn(props: { p: () => Palette; r: Report; standing: Standing | nu
       <Shares p={props.p} title="Tokens by model" rows={props.r.byModel} w={shareW} cells={props.cells} />
       {props.r.session === undefined ? <Conversations p={props.p} r={props.r} hidden={props.hidden} /> : null}
       <Sources p={props.p} r={props.r} cells={props.cells} />
-      {standingMeasured(props.r) ? <StandingSection p={props.p} s={props.standing} hidden={props.hidden} width={props.width} /> : null}
+      {standingMeasured(props.r) ? <StandingSection p={props.p} s={props.standing} hidden={props.hidden} width={props.width} target={props.r.standing.target} cost={props.r.totals.cost} /> : null}
       <FixedCost p={props.p} r={props.r} />
       <Advice p={props.p} list={props.r.recommendations} />
     </box>
@@ -485,7 +528,7 @@ function TwoColumns(props: { p: () => Palette; r: Report; standing: Standing | n
           </>,
         )}
       </box>
-      {standingMeasured(props.r) ? <StandingSection p={props.p} s={props.standing} hidden={props.hidden} width={props.width} /> : null}
+      {standingMeasured(props.r) ? <StandingSection p={props.p} s={props.standing} hidden={props.hidden} width={props.width} target={props.r.standing.target} cost={props.r.totals.cost} /> : null}
     </box>
   )
 }
@@ -525,7 +568,7 @@ const cache = (t: Report["totals"]): Part[] => {
 const footerParts = (groups: HelpGroup[]): Part[] =>
   groups.flatMap((g, i): Part[] => [...(i > 0 ? [["   ", "muted"] as Part] : []), [g.keys, "bold"], [" ", "muted"], [g.does, "muted"]])
 
-/** The page with a report in it. `r` never changes under it: a new report draws a new one. The tables are drawn again when the layout changes (the columns, or the cells of a bar), and then only. */
+/** The page with a report in it. `r` never changes under it: a new report draws a new one. The tables are drawn again when the layout changes (the columns, or the cells of a bar); the table of the band also when the width brings its columns of dollars or takes them. */
 function Report(props: { p: () => Palette; r: Report; standing: Standing | null; hidden: boolean; loading: boolean; width: number }) {
   const inSession = props.r.session !== undefined
   const innerWidth = () => Math.max(0, props.width - 4)
@@ -603,11 +646,11 @@ export function UsagePage(props: { context: TuiContext; back: () => void; sessio
     // Outside a session the band is not drawn: the page asks OpenCode nothing for it.
     if (!standingMeasured(value)) return
     const samples = standingSamples(value.byAgent)
-    if (samples.length === 0) { setStanding(standingOf([], [], value.totals.steps)); return }
+    if (samples.length === 0) { setStanding(standingOf([], [], value.totals.steps, [], value.standing)); return }
     Promise.all([lens.standing(samples), lens.skills()]).then(
-      ([usages, skills]) => { if (n === request) setStanding(standingOf(samples, usages, value.totals.steps, skills)) },
+      ([usages, skills]) => { if (n === request) setStanding(standingOf(samples, usages, value.totals.steps, skills, value.standing)) },
       // No measure at all: the band says it is not available, not a wait that never ends.
-      () => { if (n === request) setStanding(standingOf(samples, [], value.totals.steps)) },
+      () => { if (n === request) setStanding(standingOf(samples, [], value.totals.steps, [], value.standing)) },
     )
   }
   // A new period or scope clears the page first: no old numbers under a new label.

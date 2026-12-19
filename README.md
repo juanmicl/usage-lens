@@ -32,6 +32,18 @@ plugin its `options` in the same key:
 
 With `prices` false the page shows no cost.
 
+The line of the cut under the heaviest file of instructions has a
+setting of its own, `standing.target`. To set it, add `standing` to the
+`options` of the entry of the plugin:
+
+```jsonc
+{ "package": "opencode-usage-lens@latest", "options": { "standing": { "target": 10000 } } }
+```
+
+The target is the tokens to which the heaviest file of instructions is
+cut in that line; absent, or anything but a number above zero, it is
+10 000.
+
 ## What it shows
 
 The header holds the total tokens, the steps, the conversations and the
@@ -40,18 +52,25 @@ hours with its rate an hour. Below it: tokens by agent and by model, the
 five largest conversations, what entered the context by source (an
 estimate, marked with an approximate sign), what starting a session
 costs per agent, and up to five recommendations, each with its figure
-and its setting. Inside a session, from the width where the page splits
-into two columns, below them: what every request carries whatever the
-conversation (the prompt of the agent, the files of instructions, the
-tools, the skills, the instructions of OpenCode itself), measured by
-OpenCode on one session per agent and broken down into the items of each
-row (the share of a skill is an estimate from the size of its entry in
-the catalog, marked the same way). On all sessions the section is not
-drawn. With the prices on, the default, the split sits at 116 columns on
-the report the page was measured with (2026-12-16); with the prices off,
-or when the catalog of models did not answer, at 100. It moves with the
-widest cell of dollars. The split was rendered, and the bands of the
-bars and its movement are computed from the layout of the page.
+and its setting. Inside a session, also: what every request carries
+whatever the conversation (the prompt of the agent, the files of
+instructions, the tools, the skills, the instructions of OpenCode
+itself), measured by OpenCode on one session per agent and broken down
+into the items of each row (the share of a skill is an estimate from the
+size of its entry in the catalog, marked the same way). The section also
+says what carrying its tokens costs at list price: at the cached price,
+which is what applies from the second step on, and at the uncached one,
+which is the ceiling. The model that prices it is the one the session
+used the most, and its note names it. When that model has no price, the
+section keeps its tokens and shows no dollars. When the heaviest file of
+instructions weighs more than the target and the band has a price, a
+line under it says what cutting it to the target would save in the
+period. On all sessions the section is not drawn. With the prices on,
+the default, the split sits at 116 columns on the report the page was
+measured with (2026-12-16); with the prices off, or when the catalog of
+models did not answer, at 100. It moves with the widest cell of dollars.
+The split was rendered, and the bands of the bars and its movement are
+computed from the layout of the page.
 
 The page also says what the tokens cost. The header carries a line with
 what the period cost at list price. The tables by agent and by model,

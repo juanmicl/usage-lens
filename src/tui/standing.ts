@@ -2,18 +2,18 @@
 // it does anything, measured on the context answers of OpenCode. Pure: no
 // drawing, no SDK.
 
-import type { Share } from "../shared/contract"
-import { pct } from "../shared/format"
+import type { SamplePrice, Share, StandingInfo } from "../shared/contract"
+import { fmt, fmtUsd, pct } from "../shared/format"
 import { visibleFile } from "./view"
 
 export type ContextPart = { label: string; source: string; tokens: number }
 export type ContextUsage = { prompt: { source?: string; system?: ContextPart[]; tools?: ContextPart[] } }
 export type StandingSample = { agent: string; sessionId: string; steps: number }
 export type SkillEntry = { id: string; name: string; description?: string; autoinvoke?: boolean }
-export type StandingName = { label: string; tokens: number }
+export type StandingName = { label: string; tokens: number; steps: number; cached?: number; uncached?: number }
 export type RowKey = "agent" | "instructions" | "tools" | "skills" | "codemode" | "other"
-export type StandingRow = { key: RowKey; name: string; perRequest: number; inPeriod: number; part: number; names: StandingName[]; count?: number; more?: number }
-export type Standing = { rows: StandingRow[]; perRequest: number; inPeriod: number; agents: number; coveredSteps: number; totalSteps: number; estimated: boolean }
+export type StandingRow = { key: RowKey; name: string; perRequest: number; inPeriod: number; part: number; names: StandingName[]; count?: number; more?: number; cached?: number; uncached?: number }
+export type Standing = { rows: StandingRow[]; perRequest: number; inPeriod: number; agents: number; coveredSteps: number; totalSteps: number; estimated: boolean; cached?: number; uncached?: number; model: string; price?: SamplePrice }
 
 export const STANDING_LIMIT = 6
 
@@ -70,7 +70,7 @@ const SKILL_OVERHEAD_CHARS = 433
 const SKILL_ENTRY_CHARS = 85
 
 /** The share of `sum` that each skill of the catalog takes, by the size of its entry, heaviest first, three at most. Only what OpenCode advertises takes a share: it omits skills without a description, or with `autoinvoke: false`, from `<available_skills>`. */
-function skillSplit(sum: number, skills: readonly SkillEntry[]): { names: StandingName[]; count?: number } {
+function skillSplit(sum: number, skills: readonly SkillEntry[]): { names: { label: string; tokens: number }[]; count?: number } {
   const valid = skills.filter((s) =>
     !!s
     && ((typeof s.id === "string" && s.id !== "") || (typeof s.name === "string" && s.name !== ""))
@@ -87,71 +87,132 @@ function skillSplit(sum: number, skills: readonly SkillEntry[]): { names: Standi
   }
 }
 
-/** The standing of the samples: `usages[i]` is the answer of `samples[i]`, or `undefined` when it failed. A sample that answered covers its steps, and its tokens weigh by them. */
-export function standingOf(samples: readonly StandingSample[], usages: readonly (ContextUsage | undefined)[], totalSteps: number, skills: readonly SkillEntry[] = []): Standing {
-  const period = new Map<RowKey, number>()
-  const byLabel = new Map<RowKey, Map<string, number>>() // per row, the tokens of a label in the period
+// The tokens a row or one label carries in the period, weighed by the steps of
+// each sample. The dollars come after, from the one price of the band.
+type Carried = { tokens: number; steps: number }
+const carried = (): Carried => ({ tokens: 0, steps: 0 })
+const addCarried = (c: Carried, weighted: number, steps: number, first: boolean): void => {
+  c.tokens += weighted
+  if (first) c.steps += steps
+}
+const ensure = <K, V>(map: Map<K, V>, key: K, make: () => V): V => {
+  let v = map.get(key)
+  if (v === undefined) map.set(key, v = make())
+  return v
+}
+
+/** The standing of the samples: `usages[i]` is the answer of `samples[i]`, or `undefined` when it failed. A sample that answered covers its steps, and its tokens weigh by them. With `info.price`, one model prices the whole band (spec 5 and 6, amended 2026-12-17): the dollars of a row, an item and the band are their tokens of one request times that price — an item of tools carries its own tokens, a skill its share of its row. */
+export function standingOf(samples: readonly StandingSample[], usages: readonly (ContextUsage | undefined)[], totalSteps: number, skills: readonly SkillEntry[] = [], info?: StandingInfo): Standing {
+  const price = info?.price
+  const rowsCarried = new Map<RowKey, Carried>()
+  const labelsCarried = new Map<RowKey, Map<string, Carried>>() // per row, the tokens of a label in the period
   let lead: ContextUsage | undefined
+  let leadSteps = 0
   let agents = 0
   let coveredSteps = 0
   let estimated = false
   for (let i = 0; i < samples.length; i++) {
     const u = usages[i]
     if (!validUsage(u)) continue
-    const steps = samples[i].steps
+    const sample = samples[i]
+    const steps = sample.steps
     agents++
     coveredSteps += steps
     if (u.prompt.source !== "live") estimated = true // absent counts as other
-    lead ??= u
+    if (!lead) { lead = u; leadSteps = steps }
+    // A sample is counted once per row and per label, at its first part that carries tokens: a file sent twice per request carries both, and its steps weigh once.
+    const rowsSeen = new Set<RowKey>()
+    const labelsSeen = new Map<RowKey, Set<string>>()
     for (const p of u.prompt.system ?? []) {
       if (!isPart(p)) continue
+      const weighted = tokensOf(p) * steps
+      if (weighted <= 0) continue // nothing carried: no tokens, no dollars
       const key = rowKeyOf(p.source)
-      const tokens = tokensOf(p) * steps
-      period.set(key, (period.get(key) ?? 0) + tokens)
+      const firstRow = !rowsSeen.has(key)
+      if (firstRow) rowsSeen.add(key)
+      addCarried(ensure(rowsCarried, key, carried), weighted, steps, firstRow)
       // The names of `tools` come from elsewhere, the tools of the lead sample; those of `skills` come from the split by the catalog (`skillSplit`).
-      if (key !== "tools" && key !== "skills" && tokens > 0) {
-        const names = byLabel.get(key) ?? new Map<string, number>()
-        names.set(p.label, (names.get(p.label) ?? 0) + tokens)
-        byLabel.set(key, names)
+      if (key !== "tools" && key !== "skills") {
+        const seen = ensure(labelsSeen, key, () => new Set())
+        const firstLabel = !seen.has(p.label)
+        if (firstLabel) seen.add(p.label)
+        addCarried(ensure(ensure(labelsCarried, key, () => new Map()), p.label, carried), weighted, steps, firstLabel)
       }
     }
     const tools = (u.prompt.tools ?? []).filter(isPart).reduce((sum, p) => sum + tokensOf(p), 0)
-    period.set("tools", (period.get("tools") ?? 0) + tools * steps)
+    if (tools > 0) addCarried(ensure(rowsCarried, "tools", carried), tools * steps, steps, true)
   }
-  const inPeriod = [...period.values()].reduce((sum, n) => sum + n, 0)
+  const inPeriod = [...rowsCarried.values()].reduce((sum, c) => sum + c.tokens, 0)
   const leadTools = (lead?.prompt.tools ?? []).filter(isPart)
+  // The one price of the band: a place shows dollars when it has tokens of one request and the model has a price.
+  const atPrice = price && coveredSteps > 0 ? price : undefined
+  const cachedOf = (perRequest: number): number | undefined => atPrice && (perRequest * atPrice.cacheRead) / 1e6
+  const uncachedOf = (perRequest: number): number | undefined => atPrice && (perRequest * atPrice.input) / 1e6
   const rows: StandingRow[] = ROW_KEYS.map((key) => {
-    const sum = period.get(key) ?? 0
+    const c = rowsCarried.get(key)
+    const sum = c?.tokens ?? 0
     const split = key === "skills" && sum > 0 && skills.length > 0 ? skillSplit(sum, skills) : undefined
     // The labels of a row whose names are only the heaviest three: how many the period holds beyond them, so the page can say "+N more". `tools` and `skills` tell it with `count`.
-    const held = byLabel.get(key)?.size ?? 0
+    const held = labelsCarried.get(key)?.size ?? 0
+    const perRequest = coveredSteps > 0 ? sum / coveredSteps : 0
+    const cached = cachedOf(perRequest)
+    const uncached = uncachedOf(perRequest)
     const names: StandingName[] =
       split
-        ? split.names
+        ? split.names.map((n) => ({
+            ...n,
+            steps: c?.steps ?? 0,
+            cached: cached === undefined ? undefined : cached * (n.tokens / sum),
+            uncached: uncached === undefined ? undefined : uncached * (n.tokens / sum),
+          }))
         : key === "tools"
         ? leadTools
-            .map((p) => ({ label: p.label, tokens: tokensOf(p) }))
+            .map((p) => {
+              const tokens = tokensOf(p)
+              return { label: p.label, tokens, steps: leadSteps, cached: cachedOf(tokens), uncached: uncachedOf(tokens) }
+            })
             .filter((n) => n.tokens > 0)
             .sort((a, b) => b.tokens - a.tokens)
             .slice(0, 3)
-        : [...(byLabel.get(key) ?? new Map<string, number>())] // a Map keeps its order: ties stay as they came
-            .sort((a, b) => b[1] - a[1])
+        : [...(labelsCarried.get(key) ?? new Map<string, Carried>())] // a Map keeps its order: ties stay as they came
+            .map(([label, lc]) => ({
+              label,
+              tokens: lc.tokens,
+              steps: lc.steps,
+              cached: cachedOf(coveredSteps > 0 ? lc.tokens / coveredSteps : 0),
+              uncached: uncachedOf(coveredSteps > 0 ? lc.tokens / coveredSteps : 0),
+            }))
+            .sort((a, b) => b.tokens - a.tokens)
             .slice(0, 3)
-            .map(([label, tokens]) => ({ label, tokens }))
     return {
       key,
       name: ROW_NAMES[key],
-      perRequest: coveredSteps > 0 ? sum / coveredSteps : 0,
+      perRequest,
       inPeriod: sum,
       part: inPeriod > 0 ? sum / inPeriod : 0,
       names,
       count: key === "tools" ? leadTools.length : split?.count,
       more: held > names.length ? held - names.length : undefined,
+      cached,
+      uncached,
     }
   })
     .filter((r) => r.inPeriod > 0)
     .sort((a, b) => b.inPeriod - a.inPeriod || ROW_KEYS.indexOf(a.key) - ROW_KEYS.indexOf(b.key))
-  return { rows, perRequest: coveredSteps > 0 ? inPeriod / coveredSteps : 0, inPeriod, agents, coveredSteps, totalSteps, estimated }
+  const perRequest = coveredSteps > 0 ? inPeriod / coveredSteps : 0
+  return {
+    rows,
+    perRequest,
+    inPeriod,
+    agents,
+    coveredSteps,
+    totalSteps,
+    estimated,
+    cached: cachedOf(perRequest),
+    uncached: uncachedOf(perRequest),
+    model: info?.model ?? "",
+    ...(price ? { price } : {}),
+  }
 }
 
 /** The note of the band: on whom it was measured, and how much of the period that covers. */
@@ -164,6 +225,24 @@ export function standingSkillsNote(s: Standing): string | undefined {
   return s.rows.some((r) => r.key === "skills" && r.count !== undefined)
     ? "Per skill, estimated from the size of its entry in the catalog; the fixed guidance is left out."
     : undefined
+}
+
+/** The note of the band about price: the one model that priced it, or that it has none. Nothing without a measurement, and nothing when the report carries no model. */
+export function standingPriceNote(s: Standing): string | undefined {
+  if (s.agents === 0 || s.model === "") return undefined
+  return s.price ? `Priced at ${s.model} at list price.` : `${s.model} has no price.`
+}
+
+/** What cutting the heaviest file of instructions to `target` tokens would save, or nothing under the target or without a price. */
+export function standingCut(s: Standing, target: number): string | undefined {
+  const item = s.rows.find((r) => r.key === "instructions")?.names[0]
+  if (!item || !s.price) return undefined
+  // `item.tokens` covers the period: its steps bring it back to one request.
+  const perRequest = item.steps > 0 ? item.tokens / item.steps : 0
+  if (perRequest <= target) return undefined
+  const less = (perRequest - target) * item.steps
+  const dollars = (less * s.price.cacheRead) / 1e6
+  return `at ${fmt(target)}: ${s.estimated ? "about " : ""}${fmt(less)} tokens less carried in the period, ${fmtUsd(dollars)} at the cached price`
 }
 
 /** How one item under a standing row is named: strips "Agent prompt: " on agents and masks instruction paths under `hidden`. */

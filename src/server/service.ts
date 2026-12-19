@@ -51,6 +51,7 @@ export type ServiceDeps = {
   sellers?: () => unknown[]
   prices?: boolean
   priceWaitMs?: number
+  standingTarget?: number
 }
 
 // The recommendations that come from the second query; they are the ones
@@ -136,7 +137,7 @@ export function createService(deps: ServiceDeps = {}): Service {
     if (wantPrices && deps.sellers) { try { raw = deps.sellers() } catch { raw = [] } }
     const makers = pricesOf(raw)
     const prices = list.length > 0 ? priceIndex(list, makers) : undefined
-    const result = compute(rows, effective, to, { sources: true, session: rows.session, prices })
+    const result = compute(rows, effective, to, { sources: true, session: rows.session, prices, standingTarget: deps.standingTarget })
     if (wantPrices && !prices) result.totals.cost = { unavailable: true } satisfies ListCost
     const slow = clock() - start > BUDGET_MS
     if (skipped && slow) throw new ServiceError("too_slow", "The report took more than 5 seconds: try a shorter period")

@@ -1,8 +1,8 @@
 // The computation: loaded rows in, report out (spec 5, Computation). Pure: no I/O and
 // no clock, the caller passes `now`. Steps arrive already filtered by time.
-import { PERIOD_MS, type ListCost, type Report, type ReportPeriod, type ReportSession, type Share, type SourceRow, type Tokens, type Totals } from "./contract"
+import { PERIOD_MS, STANDING_TARGET, type ListCost, type Report, type ReportPeriod, type ReportSession, type Share, type SourceRow, type StandingInfo, type Tokens, type Totals } from "./contract"
 import { recommend, type RecommendStats } from "./recommend"
-import { costAt, priceOf, type PriceLookup } from "./price"
+import { baseCost, costAt, priceOf, type PriceLookup } from "./price"
 
 export type SessionRow = { id: string; parentId: string | null; projectId: string; agent: string; title: string; timeCreated: number | null; timeUpdated: number | null }
 export type StepRow = { sessionId: string; time: number; agent: string; model: string; provider: string; tokens: Tokens } // provider: as the message names it, "?" without one
@@ -190,6 +190,34 @@ function priceSteps(steps: StepRow[], prices: PriceLookup): { usd: Map<StepRow, 
   return { usd, read }
 }
 
+// The one model that prices the band (issue #8, as amended on 2026-12-17):
+// over every step of the report, the model with the most steps; of a tie, the
+// one with the most tokens, then the smaller provider and model — two
+// providers of one name are two models. Its base rate, for the system prompt
+// pays no tier by size. Without a step, the model is empty; without a price
+// for it, or with the prices off, the report carries the model alone.
+function standingInfoOf(steps: StepRow[], target: number, prices?: PriceLookup): StandingInfo {
+  const acc = new Map<string, { provider: string; model: string; steps: number; tokens: number }>()
+  for (const st of steps) {
+    const key = `${st.provider}\u0000${st.model}`
+    const a = acc.get(key)
+    if (a) { a.steps += 1; a.tokens += sumTokens(st.tokens) }
+    else acc.set(key, { provider: st.provider, model: st.model, steps: 1, tokens: sumTokens(st.tokens) })
+  }
+  let best: { provider: string; model: string; steps: number; tokens: number } | undefined
+  let bestKey = ""
+  for (const [key, a] of acc) {
+    if (best === undefined || a.steps > best.steps || (a.steps === best.steps && (a.tokens > best.tokens || (a.tokens === best.tokens && key < bestKey)))) {
+      best = a
+      bestKey = key
+    }
+  }
+  if (!best) return { target, model: "" }
+  const costs = prices?.(best.provider, best.model)
+  const cost = costs ? baseCost(costs) : undefined
+  return { target, model: best.model, ...(cost ? { price: { input: cost.input, cacheRead: cost.cacheRead } } : {}) }
+}
+
 // The bound of the source attribution, as step-item pairs of a period:
 // the scan of `sourcesOf` has two quadratic terms, the filter at about
 // 5 ns per pair and the `later` loop at about 18 to 23 ns per iteration,
@@ -294,7 +322,7 @@ function conversationStatsOf(rows: Rows, roots: Map<string, string>, stepSession
   return [...acc.values()].map((a) => ({ tokens: a.tokens, spanMs: a.first === Infinity || a.last === -Infinity ? 0 : a.last - a.first }))
 }
 
-export function compute(rows: Rows, period: ReportPeriod, now: number, options: { sources: boolean; session?: ReportSession; prices?: PriceLookup }): Report {
+export function compute(rows: Rows, period: ReportPeriod, now: number, options: { sources: boolean; session?: ReportSession; prices?: PriceLookup; standingTarget?: number }): Report {
   // "all" has no lower bound of its own: the report spans from the earliest
   // time it holds, or starts at now when the rows are empty of times, and
   // the fixed cost takes every session with a creation time.
@@ -357,17 +385,19 @@ export function compute(rows: Rows, period: ReportPeriod, now: number, options: 
     conversations: conversationStatsOf(rows, roots, stepSessions),
   }
   const recommendations = recommend(stats)
+  const byAgent = shareTable(rows.steps, (st) => st.agent, periodTokens, priced?.usd)
   return {
     period,
     from,
     to: now,
     generatedAt: now,
     totals: totalsOf(rows, now, roots, stepSessions, grand, cost),
-    byAgent: shareTable(rows.steps, (st) => st.agent, periodTokens, priced?.usd),
+    byAgent,
     byModel: shareTable(rows.steps, (st) => st.model, periodTokens, priced?.usd),
     conversations: conversationsOf(rows, roots, stepSessions, periodTokens, priced?.usd),
     sources: options.sources && !bounded ? { truncated: true } : sources,
     fixedCost,
+    standing: standingInfoOf(rows.steps, options.standingTarget ?? STANDING_TARGET, options.prices),
     recommendations,
     ...(options.session ? { session: options.session } : {}),
   }

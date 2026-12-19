@@ -97,6 +97,21 @@ export function costAt(costs: readonly ModelCost[], context: number): ModelCost 
   return tier ?? flat
 }
 
+/** The base rate of a model: its cost without a tier, else the tier of the smallest size; undefined without one. */
+export function baseCost(costs: readonly ModelCost[]): ModelCost | undefined {
+  let flat: ModelCost | undefined
+  let tier: ModelCost | undefined
+  let smallest = Infinity
+  for (const c of costs) {
+    if (c.tierSize === undefined) flat = c
+    else if (c.tierSize < smallest) {
+      tier = c
+      smallest = c.tierSize
+    }
+  }
+  return flat ?? tier
+}
+
 /** What the tokens of a step cost at one cost, in dollars: the reasoning at the price of the output. */
 export function priceOf(tokens: Tokens, cost: ModelCost): number {
   return (tokens.input * cost.input + (tokens.output + tokens.reasoning) * cost.output + tokens.cacheRead * cost.cacheRead + tokens.cacheWrite * cost.cacheWrite) / 1_000_000

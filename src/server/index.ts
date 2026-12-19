@@ -20,6 +20,13 @@ function sessionIdOf(input: unknown): string | undefined {
   return typeof id === "string" && id.trim() !== "" ? id.trim() : undefined
 }
 
+// The target of the standing band from the options of the plugin (spec 8): a
+// finite number above zero; absent, or anything else, none, so the default applies.
+function standingTargetOf(options: unknown): number | undefined {
+  const t = (options as { standing?: { target?: unknown } } | undefined)?.standing?.target
+  return typeof t === "number" && Number.isFinite(t) && t > 0 ? t : undefined
+}
+
 // Maps a ServiceError to the handler error of the RPC; any other error keeps
 // propagating (the SDK reports it as an internal failure). The error data is
 // `{}`: without it the host validates `undefined` against the declared error
@@ -39,7 +46,7 @@ export default {
   async setup(ctx: Plugin.Context) {
     // A service per setup: the catalog comes from the model domain of the
     // location the plugin is loaded for, and the options of the plugin
-    // turn the prices off.
+    // turn the prices off and set the target of the cut.
     // `ctx.model.list` answers only the available providers: the maker of a
     // subscription's model can be a provider that is neither configured nor
     // connected. The domain provider lists every definition, active or not,
@@ -73,6 +80,7 @@ export default {
       } : {}),
       ...(providers ? { sellers: () => definitions.flatMap((d) => [...d.models.values()].map((m) => ({ providerID: d.provider.id, id: m.id, modelID: m.modelID ?? m.id, cost: m.cost }))) } : {}),
       prices: ctx.options?.prices !== false,
+      standingTarget: standingTargetOf(ctx.options),
     })
     const handlers: RpcHandlers<typeof rpcDefinition> = {
       report: async (input, context) => answer(context, () => service.report(periodOf(input), sessionIdOf(input))),

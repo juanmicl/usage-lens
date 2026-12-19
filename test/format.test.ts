@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { fmt, fmtUsd, hiddenName, pct } from "../src/shared/format"
+import { fmt, fmtUsd, fmtUsdFine, hiddenName, pct } from "../src/shared/format"
 describe("fmt", () => {
   it("compacts counts", () => {
     expect(fmt(1_370_000_000)).toBe("1.37b")
@@ -40,5 +40,15 @@ describe("fmtUsd", () => {
     expect(fmtUsd(0)).toBe("$0.00")
     expect(fmtUsd(0.004)).toBe("<$0.01")
     expect(fmtUsd(Number.NaN)).toBe("$0.00")
+  })
+})
+describe("fmtUsdFine", () => {
+  it("writes four decimals under ten cents and two from there", () => {
+    expect(fmtUsdFine(0.0032)).toBe("$0.0032")
+    expect(fmtUsdFine(0.0521)).toBe("$0.0521")
+    expect(fmtUsdFine(0.1234)).toBe("$0.12")
+    expect(fmtUsdFine(12.4)).toBe("$12.40")
+    expect(fmtUsdFine(0.00001)).toBe("<$0.0001")
+    expect(fmtUsdFine(0)).toBe("$0.0000")
   })
 })
