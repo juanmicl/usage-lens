@@ -1,6 +1,6 @@
 {
   "name": "opencode-usage-lens",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "A /usage-lens page for OpenCode: who spends the tokens (agent, conversation, source), what every request carries in context (your AGENTS.md, tools, skills), and what to do about it.",
   "type": "module",
   "license": "MIT",
